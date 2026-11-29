@@ -81,6 +81,9 @@ Với cả hai phương án, đặt `CLIENT_URL=https://<domain>` cho CORS và l
    - **Lưu ý migration CWB-122 (`20261119170000_cwb122_composite_indexes`):**
      Migration tạo chỉ mục tổ hợp `bookings_user_id_status_start_time_idx (user_id, status, start_time)` trước khi gỡ `bookings_user_id_idx` (để MySQL 8 InnoDB tự động chuyển khóa ngoại `bookings_user_id_fkey` sang chỉ mục mới online, không văng lỗi `1553`), đồng thời bổ sung `rooms_status_name_id_idx (status, name, id)`. Tương thích ngược hoàn toàn, thực thi In-Place DDL mặc định trên MySQL 8 và không yêu cầu backfill hay can thiệp thủ công trước khi deploy.
 
+   - **Lưu ý migration CWB-101 (`20261128161000_cwb101_terms_consent`):**
+     Migration thêm hai cột nullable `terms_accepted_at DATETIME(3)` và `terms_version VARCHAR(32)` vào bảng `users`, đồng thời tự động backfill `terms_accepted_at = created_at` và `terms_version = 'legacy'` cho các tài khoản đang hoạt động (`deleted_at IS NULL`) trong khi giữ nguyên `NULL` cho các tài khoản đã xóa/ẩn danh. Tương thích ngược hoàn toàn, không yêu cầu can thiệp thủ công trước khi deploy.
+
 3. **Triển khai:**
 
    ```bash
