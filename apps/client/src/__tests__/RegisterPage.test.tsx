@@ -37,7 +37,41 @@ describe('RegisterPage', () => {
     expect(screen.getByLabelText(/Số điện thoại/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Mật khẩu/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Xác nhận mật khẩu/i)).toBeInTheDocument();
+    const consentCheckbox = screen.getByRole('checkbox', { name: /Tôi đồng ý với/i });
+    expect(consentCheckbox).not.toBeChecked();
+    expect(screen.getByRole('link', { name: 'Điều khoản sử dụng' })).toHaveAttribute(
+      'href',
+      '/terms',
+    );
+    expect(screen.getByRole('link', { name: 'Điều khoản sử dụng' })).toHaveAttribute(
+      'target',
+      '_blank',
+    );
+    expect(screen.getByRole('link', { name: 'Chính sách bảo mật' })).toHaveAttribute(
+      'href',
+      '/privacy',
+    );
+    expect(screen.getByRole('link', { name: 'Chính sách bảo mật' })).toHaveAttribute(
+      'target',
+      '_blank',
+    );
     expect(screen.getByRole('button', { name: /^Đăng ký$/i })).toBeInTheDocument();
+  });
+
+  it('requires accepting terms and privacy policy before calling register API', async () => {
+    renderComponent();
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText(/Họ và tên/i), 'Nguyen Van A');
+    await user.type(screen.getByLabelText(/^Email/i), 'test@example.com');
+    await user.type(screen.getByLabelText(/^Mật khẩu/i), 'SecurePass123!');
+    await user.type(screen.getByLabelText(/^Xác nhận mật khẩu/i), 'SecurePass123!');
+    await user.click(screen.getByRole('button', { name: /^Đăng ký$/i }));
+
+    expect(
+      await screen.findByText('Bạn phải đồng ý với Điều khoản sử dụng và Chính sách bảo mật'),
+    ).toBeInTheDocument();
+    expect(authApi.register).not.toHaveBeenCalled();
   });
 
   it('validates required fields and display error messages on empty submit', async () => {
@@ -87,6 +121,7 @@ describe('RegisterPage', () => {
     await user.type(screen.getByLabelText(/^Email/i), 'test@example.com');
     await user.type(screen.getByLabelText(/^Mật khẩu/i), 'Password123');
     await user.type(screen.getByLabelText(/^Xác nhận mật khẩu/i), 'DifferentPassword');
+    await user.click(screen.getByRole('checkbox', { name: /Tôi đồng ý với/i }));
 
     await user.click(screen.getByRole('button', { name: /^Đăng ký$/i }));
 
@@ -134,6 +169,7 @@ describe('RegisterPage', () => {
     await user.type(screen.getByLabelText(/Số điện thoại/i), '  0912345678  ');
     await user.type(screen.getByLabelText(/^Mật khẩu/i), 'SecurePass123!');
     await user.type(screen.getByLabelText(/^Xác nhận mật khẩu/i), 'SecurePass123!');
+    await user.click(screen.getByRole('checkbox', { name: /Tôi đồng ý với/i }));
 
     await user.click(screen.getByRole('button', { name: /^Đăng ký$/i }));
 
@@ -147,6 +183,7 @@ describe('RegisterPage', () => {
       email: 'test@example.com',
       phoneNumber: '0912345678',
       password: 'SecurePass123!',
+      acceptedTerms: true,
     });
 
     // Ensure strictly no confirmPassword and no role
@@ -186,6 +223,7 @@ describe('RegisterPage', () => {
     await user.type(screen.getByLabelText(/^Email/i), 'existing@example.com');
     await user.type(screen.getByLabelText(/^Mật khẩu/i), 'Password123');
     await user.type(screen.getByLabelText(/^Xác nhận mật khẩu/i), 'Password123');
+    await user.click(screen.getByRole('checkbox', { name: /Tôi đồng ý với/i }));
 
     await user.click(screen.getByRole('button', { name: /^Đăng ký$/i }));
 
@@ -221,6 +259,7 @@ describe('RegisterPage', () => {
     await user.type(screen.getByLabelText(/^Email/i), 'new@example.com');
     await user.type(screen.getByLabelText(/^Mật khẩu/i), 'Password123');
     await user.type(screen.getByLabelText(/^Xác nhận mật khẩu/i), 'Password123');
+    await user.click(screen.getByRole('checkbox', { name: /Tôi đồng ý với/i }));
     await user.click(screen.getByRole('button', { name: /^Đăng ký$/i }));
 
     expect(await screen.findByText(message)).toBeInTheDocument();
@@ -260,6 +299,7 @@ describe('RegisterPage', () => {
     await user.type(screen.getByLabelText(/^Email/i), 'valid@example.com');
     await user.type(screen.getByLabelText(/^Mật khẩu/i), 'Password123');
     await user.type(screen.getByLabelText(/^Xác nhận mật khẩu/i), 'Password123');
+    await user.click(screen.getByRole('checkbox', { name: /Tôi đồng ý với/i }));
 
     await user.click(screen.getByRole('button', { name: /^Đăng ký$/i }));
 
@@ -282,6 +322,7 @@ describe('RegisterPage', () => {
     await user.type(screen.getByLabelText(/^Email/i), 'test@example.com');
     await user.type(screen.getByLabelText(/^Mật khẩu/i), 'Password123');
     await user.type(screen.getByLabelText(/^Xác nhận mật khẩu/i), 'Password123');
+    await user.click(screen.getByRole('checkbox', { name: /Tôi đồng ý với/i }));
 
     const submitBtn = screen.getByRole('button', { name: /^Đăng ký$/i });
     await user.click(submitBtn);

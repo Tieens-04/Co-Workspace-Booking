@@ -15,6 +15,7 @@ test('unverified user is blocked from booking, verifies via link, and can then b
   await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
   await page.getByLabel(/^Mật khẩu/).fill(PASSWORD);
   await page.getByLabel(/^Xác nhận mật khẩu/).fill(PASSWORD);
+  await page.getByRole('checkbox', { name: /Tôi đồng ý với/i }).check();
   await page.getByRole('button', { name: 'Đăng ký', exact: true }).click();
 
   await expect(page).toHaveURL(/\/login$/);

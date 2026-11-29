@@ -146,6 +146,25 @@ test('auth and verification routes set Vietnamese titles, keep a single h1, and 
   await expect(page).toHaveURL(/\/verify-email$/);
   await expect(page).toHaveTitle('Xác thực email · Co-Space');
   await expectSingleH1(page, 'Xác thực Email');
+
+  await page.goto('/terms');
+  await expect(page).toHaveURL(/\/terms$/);
+  await expect(page).toHaveTitle('Điều khoản sử dụng · Co-Space');
+  await expectSingleH1(page, 'Điều khoản sử dụng');
+  await noOverflow(page);
+
+  await page.goto('/privacy');
+  await expect(page).toHaveURL(/\/privacy$/);
+  await expect(page).toHaveTitle('Chính sách bảo mật · Co-Space');
+  await expectSingleH1(page, 'Chính sách bảo mật & xử lý dữ liệu cá nhân');
+  await noOverflow(page);
+
+  await page.goto('/booking-policy');
+  await expect(page).toHaveURL(/\/booking-policy$/);
+  await expect(page).toHaveTitle('Chính sách đặt phòng & hoàn tiền · Co-Space');
+  await expectSingleH1(page, 'Chính sách đặt phòng, hủy, đổi lịch & hoàn tiền');
+  await expectMinTarget(page.getByRole('link', { name: 'Xem bản đồ' }).first(), 24);
+  await noOverflow(page);
 });
 
 test('customer routes set dynamic booking titles and keep a single h1 on empty, 404, and 403 states', async ({

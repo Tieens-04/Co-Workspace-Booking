@@ -98,6 +98,7 @@ describe('Email verification unit tests (CWB-87)', () => {
           email: 'pending@example.com',
           password: 'Password123!',
           fullName: 'Pending Customer',
+          acceptedTerms: true,
         }),
       ).rejects.toThrow('Outbox enqueue failed');
 

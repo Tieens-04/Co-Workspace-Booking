@@ -56,6 +56,8 @@ describe('Account deletion / anonymization POST /api/v1/me/deletion (CWB-88, rea
         phoneNumber: '0901234567',
         role,
         emailVerifiedAt: new Date(),
+        termsAcceptedAt: new Date(),
+        termsVersion: '2026-11',
       },
     });
     userIds.push(user.id);
@@ -118,6 +120,8 @@ describe('Account deletion / anonymization POST /api/v1/me/deletion (CWB-88, rea
 
   it('rejects a missing password or extra fields with 400 before touching the account', async () => {
     const { user, token } = await createCustomer();
+    expect(user.termsAcceptedAt).toBeInstanceOf(Date);
+    expect(user.termsVersion).toBe('2026-11');
     for (const body of [{}, { currentPassword: '' }, { currentPassword: password, userId: 'x' }]) {
       const res = await deleteAccount(token, body);
       expect(res.status).toBe(400);
@@ -129,6 +133,8 @@ describe('Account deletion / anonymization POST /api/v1/me/deletion (CWB-88, rea
 
   it('rejects a wrong password with 400 and keeps the account and session', async () => {
     const { user, token } = await createCustomer();
+    expect(user.termsAcceptedAt).toBeInstanceOf(Date);
+    expect(user.termsVersion).toBe('2026-11');
     changePasswordRateLimiter.resetKey(`user:${user.id}`);
 
     const res = await deleteAccount(token, { currentPassword: 'WrongPassword1!' });
@@ -152,6 +158,8 @@ describe('Account deletion / anonymization POST /api/v1/me/deletion (CWB-88, rea
 
   it('blocks deletion with 409 and lists every upcoming or ongoing CONFIRMED booking', async () => {
     const { user, token } = await createCustomer();
+    expect(user.termsAcceptedAt).toBeInstanceOf(Date);
+    expect(user.termsVersion).toBe('2026-11');
     const upcoming = await createBooking(user.id, {
       ...futureSlot(3),
       status: BookingStatus.CONFIRMED,
@@ -189,6 +197,8 @@ describe('Account deletion / anonymization POST /api/v1/me/deletion (CWB-88, rea
 
   it('anonymizes the account, ends every session and keeps bookings, revenue and audit', async () => {
     const { user, token } = await createCustomer();
+    expect(user.termsAcceptedAt).toBeInstanceOf(Date);
+    expect(user.termsVersion).toBe('2026-11');
     const pastStart = new Date(Date.now() - 10 * DAY);
     pastStart.setUTCHours(3, 0, 0, 0);
     const paid = await createBooking(user.id, {
@@ -246,6 +256,8 @@ describe('Account deletion / anonymization POST /api/v1/me/deletion (CWB-88, rea
     expect(stored.passwordHash).not.toBe(user.passwordHash);
     expect(stored.passwordHash.startsWith('$2')).toBe(false);
     expect(stored.emailVerifiedAt).toBeNull();
+    expect(stored.termsAcceptedAt).toBeNull();
+    expect(stored.termsVersion).toBeNull();
     expect(stored.tokenVersion).toBe(1);
 
     expect(await prisma.passwordResetToken.count({ where: { userId: user.id } })).toBe(0);
@@ -303,11 +315,13 @@ describe('Account deletion / anonymization POST /api/v1/me/deletion (CWB-88, rea
 
   it('frees the original email so it can register a new account', async () => {
     const { user, token } = await createCustomer();
+    expect(user.termsAcceptedAt).toBeInstanceOf(Date);
+    expect(user.termsVersion).toBe('2026-11');
     expect((await deleteAccount(token)).status).toBe(200);
 
     const res = await request(app)
       .post('/api/v1/auth/register')
-      .send({ email: user.email, password, fullName: 'Khách mới' });
+      .send({ email: user.email, password, fullName: 'Khách mới', acceptedTerms: true });
     expect(res.status).toBe(201);
     userIds.push(res.body.data.id);
     expect(res.body.data.id).not.toBe(user.id);
@@ -315,6 +329,8 @@ describe('Account deletion / anonymization POST /api/v1/me/deletion (CWB-88, rea
 
   it('never sends an email to a deleted account, even when an admin requeues it', async () => {
     const { user, token } = await createCustomer();
+    expect(user.termsAcceptedAt).toBeInstanceOf(Date);
+    expect(user.termsVersion).toBe('2026-11');
     const mail = await prisma.emailOutbox.create({
       data: { kind: 'EMAIL_VERIFICATION', userId: user.id },
     });
@@ -347,6 +363,8 @@ describe('Account deletion / anonymization POST /api/v1/me/deletion (CWB-88, rea
 
   it('rejects a booking for an account deleted while the request was in flight', async () => {
     const { user, token } = await createCustomer();
+    expect(user.termsAcceptedAt).toBeInstanceOf(Date);
+    expect(user.termsVersion).toBe('2026-11');
     expect((await deleteAccount(token)).status).toBe(200);
     const { start, end } = futureSlot(6);
 
@@ -460,6 +478,8 @@ describe('Account deletion / anonymization POST /api/v1/me/deletion (CWB-88, rea
 
   it('rejects booking reschedule for an account deleted while the request was in flight (CWB-112)', async () => {
     const { user, token } = await createCustomer();
+    expect(user.termsAcceptedAt).toBeInstanceOf(Date);
+    expect(user.termsVersion).toBe('2026-11');
     expect((await deleteAccount(token)).status).toBe(200);
 
     const originalSlot = futureSlot(12);

@@ -54,6 +54,7 @@ describe('apiClient interceptors', () => {
       email: 'a@b.com',
       password: '123',
     });
+    await apiClient.get('/site-config');
     await apiClient.post('/auth/resend-verification', {});
 
     expect(capturedAuthByUrl['/auth/login']).toBeNull();
@@ -62,6 +63,7 @@ describe('apiClient interceptors', () => {
     expect(capturedAuthByUrl['/auth/reset-password']).toBeNull();
     expect(capturedAuthByUrl['/auth/verify-email']).toBeNull();
     expect(capturedAuthByUrl['https://app.example.com/proxy/api/v1/auth/login']).toBeNull();
+    expect(capturedAuthByUrl['/site-config']).toBeNull();
     expect(capturedAuthByUrl['/auth/resend-verification']).toBe('Bearer existing-token');
   });
 

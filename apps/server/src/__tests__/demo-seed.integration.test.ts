@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { Role } from '@prisma/client';
 import prisma from '../utils/prisma.util.js';
 import { assertDemoSeedAllowed } from '../../prisma/demo-seed-guard.js';
+import { CURRENT_TERMS_VERSION } from '../config/contact.config.js';
 import { DEMO_USER_EMAILS, seedDemoData } from '../../prisma/seed.js';
 
 describe('Demo seed on the integration database (CWB-59)', () => {
@@ -40,7 +41,14 @@ describe('Demo seed on the integration database (CWB-59)', () => {
     const snapshot = async () => ({
       users: await prisma.user.findMany({
         where: { email: { in: demoEmails } },
-        select: { email: true, role: true, passwordHash: true },
+        select: {
+          email: true,
+          role: true,
+          passwordHash: true,
+          emailVerifiedAt: true,
+          termsAcceptedAt: true,
+          termsVersion: true,
+        },
         orderBy: { email: 'asc' },
       }),
       rooms: await prisma.room.count(),
@@ -58,5 +66,36 @@ describe('Demo seed on the integration database (CWB-59)', () => {
     expect(first.users.every((u) => u.email.endsWith('.example'))).toBe(true);
     expect(first.users.find((u) => u.email === DEMO_USER_EMAILS.admin)?.role).toBe(Role.ADMIN);
     expect(first.users.every((u) => u.passwordHash.startsWith('$2'))).toBe(true);
+    expect(
+      first.users.every(
+        (u) =>
+          u.emailVerifiedAt instanceof Date &&
+          u.termsAcceptedAt instanceof Date &&
+          u.termsVersion === CURRENT_TERMS_VERSION,
+      ),
+    ).toBe(true);
+  });
+
+  it('backfills null consent/verification timestamps on legacy demo users without overwriting them on re-run', async () => {
+    await prisma.user.update({
+      where: { email: DEMO_USER_EMAILS.customer1 },
+      data: { emailVerifiedAt: null, termsAcceptedAt: null, termsVersion: 'legacy' },
+    });
+
+    await seedDemoData(prisma);
+    const afterBackfill = await prisma.user.findUniqueOrThrow({
+      where: { email: DEMO_USER_EMAILS.customer1 },
+      select: { emailVerifiedAt: true, termsAcceptedAt: true, termsVersion: true },
+    });
+    expect(afterBackfill.emailVerifiedAt).toBeInstanceOf(Date);
+    expect(afterBackfill.termsAcceptedAt).toBeInstanceOf(Date);
+    expect(afterBackfill.termsVersion).toBe(CURRENT_TERMS_VERSION);
+
+    await seedDemoData(prisma);
+    const afterRerun = await prisma.user.findUniqueOrThrow({
+      where: { email: DEMO_USER_EMAILS.customer1 },
+      select: { emailVerifiedAt: true, termsAcceptedAt: true, termsVersion: true },
+    });
+    expect(afterRerun).toEqual(afterBackfill);
   });
 });

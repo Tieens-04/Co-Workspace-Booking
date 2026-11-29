@@ -8,20 +8,31 @@ import {
   MAX_DURATION_MINUTES,
   MIN_DURATION_MINUTES,
   OPENING_HOUR,
+  RESCHEDULE_MIN_LEAD_MINUTES,
   validateBookingTime,
   validateCustomerCancellationTime,
 } from '../utils/booking-time.util.js';
+import { CURRENT_TERMS_VERSION, DEFAULT_CONTACT_CONFIG } from '../config/contact.config.js';
 
 // The client mirrors these rules for early feedback; the server stays authoritative.
 const clientSource = readFileSync(
   fileURLToPath(new URL('../../../client/src/utils/bookingTime.ts', import.meta.url)),
   'utf8',
 );
-const clientConst = (name: string): string => {
-  const match = new RegExp(`export const ${name} = ([^;]+);`).exec(clientSource);
+const clientSiteConfigSource = readFileSync(
+  fileURLToPath(new URL('../../../client/src/services/site-config.api.ts', import.meta.url)),
+  'utf8',
+);
+const seedSource = readFileSync(
+  fileURLToPath(new URL('../../prisma/seed.ts', import.meta.url)),
+  'utf8',
+);
+const clientConstFrom = (source: string, name: string): string => {
+  const match = new RegExp(`export const ${name} =\\s*([^;]+);`).exec(source);
   if (!match) throw new Error(`client constant ${name} not found`);
   return match[1].trim();
 };
+const clientConst = (name: string): string => clientConstFrom(clientSource, name);
 const minutesOf = (expr: string): number => {
   // Supports the literal forms used in bookingTime.ts: `60`, `30 * 60 * 1000`, `'07:00'`.
   const time = /^'(\d{2}):(\d{2})'$/.exec(expr);
@@ -49,6 +60,30 @@ describe('Booking policy parity FE/BE and canonical values (CWB-62)', () => {
     expect(minutesOf(clientConst('CLOSING_TIME'))).toBe(CLOSING_HOUR * 60);
     expect(clientConst('VIETNAM_TIMEZONE')).toBe("'Asia/Ho_Chi_Minh'");
     expect(Number(clientConst('DEFAULT_MAX_ADVANCE_DAYS'))).toBe(60);
+    expect(clientConstFrom(clientSiteConfigSource, 'DEFAULT_CONTACT_ADDRESS')).toBe(
+      `'${DEFAULT_CONTACT_CONFIG.address}'`,
+    );
+    expect(clientConstFrom(clientSiteConfigSource, 'DEFAULT_CONTACT_HOTLINE')).toBe(
+      `'${DEFAULT_CONTACT_CONFIG.hotline}'`,
+    );
+    expect(clientConstFrom(clientSiteConfigSource, 'DEFAULT_CONTACT_EMAIL')).toBe(
+      `'${DEFAULT_CONTACT_CONFIG.email}'`,
+    );
+    expect(clientConstFrom(clientSiteConfigSource, 'DEFAULT_CONTACT_MAPS_URL')).toBe(
+      `'${DEFAULT_CONTACT_CONFIG.mapsUrl}'`,
+    );
+    expect(clientConstFrom(clientSiteConfigSource, 'CURRENT_TERMS_VERSION')).toBe(
+      `'${CURRENT_TERMS_VERSION}'`,
+    );
+    expect(
+      Number(clientConstFrom(clientSiteConfigSource, 'DEFAULT_CANCELLATION_MIN_LEAD_MINUTES')),
+    ).toBe(CANCELLATION_MIN_LEAD_MINUTES);
+    expect(
+      Number(clientConstFrom(clientSiteConfigSource, 'DEFAULT_RESCHEDULE_MIN_LEAD_MINUTES')),
+    ).toBe(RESCHEDULE_MIN_LEAD_MINUTES);
+    expect(Number(clientConstFrom(clientSiteConfigSource, 'DEFAULT_MAX_ACTIVE_BOOKINGS'))).toBe(5);
+    const seedVersionMatch = /const SEEDED_TERMS_VERSION =\s*([^;]+);/.exec(seedSource);
+    expect(seedVersionMatch?.[1].trim()).toBe(`'${CURRENT_TERMS_VERSION}'`);
   });
 
   it('rejects the superseded 4h maximum only above 8h and the 2h cancellation only below 1h', () => {
