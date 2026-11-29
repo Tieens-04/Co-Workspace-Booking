@@ -5,10 +5,18 @@ export interface RequestUser {
   role: Role;
 }
 
+export interface SessionClaims {
+  tv: number;
+  sa?: number;
+  mse?: number;
+  iat?: number;
+}
+
 declare global {
   namespace Express {
     interface Request {
       user?: RequestUser;
+      sessionClaims?: SessionClaims;
     }
   }
 }

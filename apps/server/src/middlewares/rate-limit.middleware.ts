@@ -191,3 +191,26 @@ export const createBookingRateLimiter = rateLimit({
   keyGenerator: (req) => `user:${req.user?.sub ?? getClientRateLimitKey(req)}`,
   handler: tooManyAttempts('Bạn gửi quá nhiều yêu cầu đặt phòng. Vui lòng thử lại sau 15 phút.'),
 });
+
+/** Failed session-extension attempts (invalid/revoked/expired tokens): 20 per IP per 15 minutes. */
+export const extendSessionIpRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  skipSuccessfulRequests: true,
+  requestWasSuccessful: (_req, res) =>
+    res.statusCode < 400 || res.statusCode === 429 || res.statusCode >= 500,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => getClientRateLimitKey(req),
+  handler: tooManyAttempts('Quá nhiều lần gia hạn phiên không hợp lệ. Vui lòng thử lại sau.'),
+});
+
+/** CWB-102: cap valid session extensions at 15 per account per 15 minutes to prevent token-minting loops. */
+export const extendSessionUserRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => `user:${req.user?.sub ?? getClientRateLimitKey(req)}`,
+  handler: tooManyAttempts('Bạn đã gia hạn phiên quá nhiều lần. Vui lòng thử lại sau 15 phút.'),
+});
