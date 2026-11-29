@@ -1,5 +1,6 @@
 import { Role, Prisma, PrismaClient } from '@prisma/client';
 import { ENV } from '../config/env.config.js';
+import { CURRENT_TERMS_VERSION } from '../config/contact.config.js';
 import prisma from '../utils/prisma.util.js';
 import { AppError } from '../utils/error.util.js';
 import { hashPassword, comparePassword, compareDummyPassword } from '../utils/password.util.js';
@@ -39,7 +40,7 @@ export class AuthService {
     private readonly db: PrismaClient = prisma,
   ) {}
 
-  async register(dto: RegisterInput): Promise<SafeUser> {
+  async register(dto: RegisterInput, now: Date = new Date()): Promise<SafeUser> {
     const normalizedEmail = dto.email.trim().toLowerCase();
 
     const existingUser = await this.userRepo.findByEmail(normalizedEmail);
@@ -58,6 +59,8 @@ export class AuthService {
             fullName: dto.fullName.trim(),
             phoneNumber: dto.phoneNumber?.trim() || null,
             role: Role.CUSTOMER,
+            termsAcceptedAt: now,
+            termsVersion: CURRENT_TERMS_VERSION,
           },
           tx,
         );

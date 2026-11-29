@@ -75,6 +75,7 @@ describe('Email verification integration tests (CWB-87, real MySQL)', () => {
       email,
       password: 'Password123!',
       fullName: 'New Customer',
+      acceptedTerms: true,
     });
 
     expect(res.status).toBe(201);
@@ -103,6 +104,7 @@ describe('Email verification integration tests (CWB-87, real MySQL)', () => {
       email,
       password: 'Password123!',
       fullName: 'Blocked Customer',
+      acceptedTerms: true,
     });
     expect(regRes.status).toBe(201);
     const userId = regRes.body.data.id;
@@ -310,6 +312,7 @@ describe('Email verification integration tests (CWB-87, real MySQL)', () => {
       email,
       password: 'Password123!',
       fullName: 'Resend User',
+      acceptedTerms: true,
     });
     const userId = regRes.body.data.id;
     createdUserIds.push(userId);
@@ -577,6 +580,7 @@ describe('Email verification integration tests (CWB-87, real MySQL)', () => {
         email,
         password: 'Password123!',
         fullName: 'Rollback User',
+        acceptedTerms: true,
       }),
     ).rejects.toThrow('Outbox enqueue failed');
 

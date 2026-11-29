@@ -12,12 +12,13 @@ export const apiClient = axios.create({
   },
 });
 
-const PUBLIC_AUTH_PATHS = [
+const PUBLIC_UNAUTHENTICATED_PATHS = [
   '/auth/login',
   '/auth/register',
   '/auth/forgot-password',
   '/auth/reset-password',
   '/auth/verify-email',
+  '/site-config',
 ] as const;
 
 function normalizeApiPath(url?: string): string {
@@ -40,9 +41,9 @@ function normalizeApiPath(url?: string): string {
     : withLeadingSlash;
 }
 
-function isPublicAuthUrl(url?: string): boolean {
+function isPublicUnauthenticatedUrl(url?: string): boolean {
   const path = normalizeApiPath(url);
-  return PUBLIC_AUTH_PATHS.some((publicPath) => path === publicPath);
+  return PUBLIC_UNAUTHENTICATED_PATHS.some((publicPath) => path === publicPath);
 }
 
 function isMeGetRequest(config?: InternalAxiosRequestConfig): boolean {
@@ -65,7 +66,7 @@ export function setUnauthorizedHandler(callback: UnauthorizedCallback | null): v
 // Request Interceptor: Attach Authorization Bearer token for authenticated/business endpoints
 apiClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
-    if (!isPublicAuthUrl(config.url)) {
+    if (!isPublicUnauthenticatedUrl(config.url)) {
       const token = getStoredToken();
       if (token) {
         config.headers.set('Authorization', `Bearer ${token}`);
@@ -82,7 +83,7 @@ apiClient.interceptors.response.use(
   (error: AxiosError) => {
     if (error.response?.status === 401) {
       // 401 from public auth endpoints keeps form/token flow intact, do not treat as session expired
-      if (!isPublicAuthUrl(error.config?.url)) {
+      if (!isPublicUnauthenticatedUrl(error.config?.url)) {
         const rawAuthHeader =
           (typeof error.config?.headers?.get === 'function'
             ? error.config.headers.get('Authorization')

@@ -260,7 +260,7 @@ describe('deployed booking email through production Compose', () => {
     await api(
       '/auth/register',
       'POST',
-      { email: recipient, password, fullName: 'Email Smoke Customer' },
+      { email: recipient, password, fullName: 'Email Smoke Customer', acceptedTerms: true },
       201,
     );
     const login = await api<{ accessToken: string }>('/auth/login', 'POST', {

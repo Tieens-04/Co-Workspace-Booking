@@ -4,6 +4,8 @@ import { Prisma, PrismaClient, Role, RoomStatus } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { assertDemoSeedAllowed } from './demo-seed-guard.js';
 
+const SEEDED_TERMS_VERSION = '2026-11';
+
 // Demo-only accounts on a reserved domain (RFC 2606) so no real mailbox can receive mail.
 export const DEMO_USER_EMAILS = {
   admin: 'admin@cospace.example',
@@ -19,43 +21,66 @@ export async function seedDemoData(prisma: PrismaClient) {
   const defaultPasswordHash = await bcrypt.hash('Password123@', 10);
 
   // 2. Tạo Users (1 ADMIN, 2 CUSTOMER)
+  const seededAt = new Date();
   const admin = await prisma.user.upsert({
     where: { email: DEMO_USER_EMAILS.admin },
-    update: { emailVerifiedAt: new Date() },
+    update: {
+      termsVersion: SEEDED_TERMS_VERSION,
+    },
     create: {
       email: DEMO_USER_EMAILS.admin,
       fullName: 'System Admin',
       passwordHash: defaultPasswordHash,
       phoneNumber: '0901234567',
       role: Role.ADMIN,
-      emailVerifiedAt: new Date(),
+      emailVerifiedAt: seededAt,
+      termsAcceptedAt: seededAt,
+      termsVersion: SEEDED_TERMS_VERSION,
     },
   });
 
   const customer1 = await prisma.user.upsert({
     where: { email: DEMO_USER_EMAILS.customer1 },
-    update: { emailVerifiedAt: new Date() },
+    update: {
+      termsVersion: SEEDED_TERMS_VERSION,
+    },
     create: {
       email: DEMO_USER_EMAILS.customer1,
       fullName: 'Nguyễn Văn A',
       passwordHash: defaultPasswordHash,
       phoneNumber: '0912345678',
       role: Role.CUSTOMER,
-      emailVerifiedAt: new Date(),
+      emailVerifiedAt: seededAt,
+      termsAcceptedAt: seededAt,
+      termsVersion: SEEDED_TERMS_VERSION,
     },
   });
 
   const customer2 = await prisma.user.upsert({
     where: { email: DEMO_USER_EMAILS.customer2 },
-    update: { emailVerifiedAt: new Date() },
+    update: {
+      termsVersion: SEEDED_TERMS_VERSION,
+    },
     create: {
       email: DEMO_USER_EMAILS.customer2,
       fullName: 'Trần Thị B',
       passwordHash: defaultPasswordHash,
       phoneNumber: '0923456789',
       role: Role.CUSTOMER,
-      emailVerifiedAt: new Date(),
+      emailVerifiedAt: seededAt,
+      termsAcceptedAt: seededAt,
+      termsVersion: SEEDED_TERMS_VERSION,
     },
+  });
+
+  const demoEmails = Object.values(DEMO_USER_EMAILS);
+  await prisma.user.updateMany({
+    where: { email: { in: demoEmails }, emailVerifiedAt: null },
+    data: { emailVerifiedAt: seededAt },
+  });
+  await prisma.user.updateMany({
+    where: { email: { in: demoEmails }, termsAcceptedAt: null },
+    data: { termsAcceptedAt: seededAt },
   });
 
   console.log(

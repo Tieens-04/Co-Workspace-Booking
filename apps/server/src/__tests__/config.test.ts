@@ -417,3 +417,39 @@ it('preloads DATABASE_URL via NODE_OPTIONS register-database-url in a child proc
   );
   expect(unconfigured).toBe('true');
 });
+
+it('uses safe defaults for CONTACT_* and accepts valid overrides including empty CONTACT_MAPS_URL (CWB-101)', async () => {
+  vi.resetModules();
+  const { ENV: defaults } = await import('../config/env.config.js');
+  expect(defaults.CONTACT.email).toBe('support@cospace.example');
+  expect(defaults.CONTACT.mapsUrl).toMatch(/^https:\/\//);
+
+  vi.stubEnv('CONTACT_ADDRESS', '99 Lê Lợi, Quận 1, TP.HCM');
+  vi.stubEnv('CONTACT_HOTLINE', '028 9999 0000');
+  vi.stubEnv('CONTACT_EMAIL', 'hello@cospace.example');
+  vi.stubEnv('CONTACT_MAPS_URL', '');
+  vi.resetModules();
+  const { ENV: custom } = await import('../config/env.config.js');
+  expect(custom.CONTACT).toEqual({
+    address: '99 Lê Lợi, Quận 1, TP.HCM',
+    hotline: '028 9999 0000',
+    email: 'hello@cospace.example',
+    mapsUrl: null,
+  });
+});
+
+it.each([
+  ['CONTACT_EMAIL', 'not-an-email'],
+  ['CONTACT_EMAIL', 'support@cospace.example?bcc=evil@example.com'],
+  ['CONTACT_ADDRESS', '123 Lê Lợi\nInjected line'],
+  ['CONTACT_HOTLINE', '028 3822 8899;phone-context=evil.com'],
+  ['CONTACT_HOTLINE', 'not-a-phone'],
+  ['CONTACT_HOTLINE', '12345'],
+  ['CONTACT_MAPS_URL', 'javascript:alert(1)'],
+  ['CONTACT_MAPS_URL', 'http://maps.example.com'],
+  ['CONTACT_MAPS_URL', 'not a url'],
+])('fails startup for invalid %s=%s (CWB-101)', async (key, value) => {
+  vi.stubEnv(key, value);
+  vi.resetModules();
+  await expect(import('../config/env.config.js')).rejects.toThrow(key);
+});

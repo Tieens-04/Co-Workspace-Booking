@@ -64,6 +64,9 @@ MotionGlobalConfig.skipAnimations = true;
 
 afterEach(() => {
   cleanup();
+  const resetSiteConfig = (globalThis as { __cospaceResetSiteConfigCache?: () => void })
+    .__cospaceResetSiteConfigCache;
+  resetSiteConfig?.();
   toast.dismiss();
   localStorage.clear();
   document.documentElement.classList.remove('dark');

@@ -63,6 +63,9 @@ export const registerSchema = z
     confirmPassword: z
       .string({ error: 'Vui lòng xác nhận mật khẩu' })
       .min(1, 'Vui lòng xác nhận mật khẩu'),
+    acceptedTerms: z.literal(true, {
+      error: 'Bạn phải đồng ý với Điều khoản sử dụng và Chính sách bảo mật',
+    }),
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: 'Mật khẩu xác nhận không khớp',

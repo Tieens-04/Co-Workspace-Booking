@@ -73,6 +73,13 @@ const ResetPasswordPage = lazy(() =>
 const VerifyEmailPage = lazy(() =>
   import('./pages/VerifyEmailPage').then((m) => ({ default: m.VerifyEmailPage })),
 );
+const TermsPage = lazy(() => import('./pages/TermsPage').then((m) => ({ default: m.TermsPage })));
+const PrivacyPage = lazy(() =>
+  import('./pages/PrivacyPage').then((m) => ({ default: m.PrivacyPage })),
+);
+const BookingPolicyPage = lazy(() =>
+  import('./pages/BookingPolicyPage').then((m) => ({ default: m.BookingPolicyPage })),
+);
 const AccountPage = lazy(() =>
   import('./pages/AccountPage').then((m) => ({ default: m.AccountPage })),
 );
@@ -118,6 +125,9 @@ export default function App() {
                         }
                       />
                       <Route path="verify-email" element={<VerifyEmailPage />} />
+                      <Route path="terms" element={<TermsPage />} />
+                      <Route path="privacy" element={<PrivacyPage />} />
+                      <Route path="booking-policy" element={<BookingPolicyPage />} />
                       <Route path="*" element={<NotFoundPage />} />
                     </Route>
 

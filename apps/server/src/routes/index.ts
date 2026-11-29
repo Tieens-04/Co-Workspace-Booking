@@ -7,6 +7,7 @@ import amenityRouter from './amenity.route.js';
 import adminRouter from './admin.route.js';
 import meRouter from './me.route.js';
 import bookingRouter from './booking.route.js';
+import siteConfigRouter from './site-config.route.js';
 import { verifyToken, checkRole } from '../middlewares/auth.middleware.js';
 
 const apiRouter = Router();
@@ -16,6 +17,7 @@ apiRouter.use('/health', healthRouter);
 apiRouter.use('/auth', authRouter);
 apiRouter.use('/rooms', roomRouter);
 apiRouter.use('/amenities', amenityRouter);
+apiRouter.use('/site-config', siteConfigRouter);
 
 // Protected routes
 apiRouter.use('/admin', verifyToken, checkRole([Role.ADMIN]), adminRouter);

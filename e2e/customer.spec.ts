@@ -15,6 +15,12 @@ test('register, reject wrong password, login and retain session after refresh', 
   await page.getByLabel(/^Mật khẩu/).fill(PASSWORD);
   await page.getByLabel(/^Xác nhận mật khẩu/).fill(PASSWORD);
   await page.getByRole('button', { name: 'Đăng ký', exact: true }).click();
+  await expect(page).toHaveURL(/\/register$/);
+  await expect(
+    page.getByText('Bạn phải đồng ý với Điều khoản sử dụng và Chính sách bảo mật'),
+  ).toBeVisible();
+  await page.getByRole('checkbox', { name: /Tôi đồng ý với/i }).check();
+  await page.getByRole('button', { name: 'Đăng ký', exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole('textbox', { name: 'Email', exact: true })).toHaveValue(email);
   await page.getByLabel(/^Mật khẩu/).fill('WrongPassword49!');

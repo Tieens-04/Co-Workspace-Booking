@@ -33,6 +33,7 @@ const registration = {
   email: 'customer@example.com',
   password: 'Password123!',
   fullName: 'Customer',
+  acceptedTerms: true as const,
 };
 const fixture = (passwordHash: string, role: Role = Role.CUSTOMER): User => ({
   id: 'user-id',
@@ -45,6 +46,8 @@ const fixture = (passwordHash: string, role: Role = Role.CUSTOMER): User => ({
   lockedAt: null,
   lockReason: null,
   emailVerifiedAt: null,
+  termsAcceptedAt: new Date(),
+  termsVersion: '2026-11',
   deletedAt: null,
   createdAt: new Date(),
   updatedAt: new Date(),
@@ -95,6 +98,8 @@ describe('Register/Login HTTP regressions (mocked repository, real bcrypt/JWT)',
     expect(saved.passwordHash).not.toBe(registration.password);
     expect(await comparePassword(registration.password, saved.passwordHash)).toBe(true);
     expect(saved.role).toBe('CUSTOMER');
+    expect(saved.termsAcceptedAt).toBeInstanceOf(Date);
+    expect(saved.termsVersion).toBe('2026-11');
   });
 
   it.each([Role.CUSTOMER, Role.ADMIN])(
@@ -215,6 +220,10 @@ describe('Register/Login HTTP regressions (mocked repository, real bcrypt/JWT)',
     { password: 'é'.repeat(37) },
     { password: 'a'.repeat(73) },
     { role: 'ADMIN' },
+    { acceptedTerms: false },
+    { acceptedTerms: undefined },
+    { termsVersion: '2026-11' },
+    { termsAcceptedAt: new Date().toISOString() },
     { password: undefined },
     { email: 'invalid' },
     { fullName: ' ' },

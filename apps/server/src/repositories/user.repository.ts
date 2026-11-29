@@ -18,6 +18,8 @@ export interface CreateUserData {
   fullName: string;
   phoneNumber?: string | null;
   role?: Role;
+  termsAcceptedAt?: Date | null;
+  termsVersion?: string | null;
 }
 
 /** CONFIRMED booking that must be cancelled (or finish) before the account can be deleted. */
@@ -138,6 +140,8 @@ export class UserRepository {
           phoneNumber: null,
           passwordHash: ANONYMIZED_PASSWORD_HASH,
           emailVerifiedAt: null,
+          termsAcceptedAt: null,
+          termsVersion: null,
           deletedAt: now,
           // Revokes every JWT issued so far (CWB-77).
           tokenVersion: { increment: 1 },
@@ -183,6 +187,8 @@ export class UserRepository {
         fullName: data.fullName,
         phoneNumber: data.phoneNumber ?? null,
         role: data.role ?? Role.CUSTOMER,
+        termsAcceptedAt: data.termsAcceptedAt ?? null,
+        termsVersion: data.termsVersion ?? null,
       },
     });
   }

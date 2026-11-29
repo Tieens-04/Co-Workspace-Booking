@@ -75,6 +75,8 @@ describe('Auth & RBAC Middleware', () => {
           lockedAt: null,
           lockReason: null,
           emailVerifiedAt: new Date(),
+          termsAcceptedAt: new Date(),
+          termsVersion: '2026-11',
           deletedAt: null,
           createdAt: new Date(),
           updatedAt: new Date(),

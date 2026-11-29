@@ -292,6 +292,7 @@ describe('Customer & Admin End-to-End Happy Path Regression Suite (CWB-34)', () 
       email: 'khachhang@example.com',
       password: 'Password123!',
       phoneNumber: '0912345678',
+      acceptedTerms: true,
     });
 
     expect(customerRegisterRes.status).toBe(201);
@@ -451,6 +452,7 @@ describe('Customer & Admin End-to-End Happy Path Regression Suite (CWB-34)', () 
       email: 'canceller@example.com',
       password: 'Password123!',
       phoneNumber: '0933333333',
+      acceptedTerms: true,
     });
     expect(regRes.status).toBe(201);
 

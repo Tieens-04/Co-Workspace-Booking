@@ -25,6 +25,7 @@ export const RegisterPage: React.FC = () => {
   const [phoneNumber, setPhoneNumber] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [confirmPassword, setConfirmPassword] = useState<string>('');
+  const [acceptedTerms, setAcceptedTerms] = useState<boolean>(false);
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState<boolean>(false);
 
@@ -46,6 +47,7 @@ export const RegisterPage: React.FC = () => {
       phoneNumber: phoneNumber.trim() === '' ? undefined : phoneNumber,
       password,
       confirmPassword,
+      acceptedTerms,
     });
 
     if (!validationResult.success) {
@@ -68,6 +70,7 @@ export const RegisterPage: React.FC = () => {
       fullName: fullName.trim(),
       email: sanitizedEmail,
       password, // never trim password
+      acceptedTerms: true,
       ...(phoneNumber.trim() ? { phoneNumber: normalizePhoneNumber(phoneNumber.trim()) } : {}),
     };
 
@@ -233,6 +236,67 @@ export const RegisterPage: React.FC = () => {
                 required
               />
             </Field>
+
+            <div className="grid gap-1.5">
+              <div className="flex min-h-11 items-start gap-3">
+                <input
+                  id="reg-acceptedTerms"
+                  type="checkbox"
+                  checked={acceptedTerms}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setAcceptedTerms(checked);
+                    if (checked) {
+                      setFieldErrors((prev) => {
+                        const next = { ...prev };
+                        delete next.acceptedTerms;
+                        return next;
+                      });
+                    }
+                  }}
+                  disabled={isSubmitting}
+                  required
+                  aria-invalid={Boolean(fieldErrors.acceptedTerms)}
+                  aria-describedby={
+                    fieldErrors.acceptedTerms ? 'reg-acceptedTerms-error' : undefined
+                  }
+                  className="mt-1 size-4 shrink-0 rounded border-input accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
+                />
+                <label
+                  htmlFor="reg-acceptedTerms"
+                  className="text-sm leading-relaxed text-muted-foreground"
+                >
+                  Tôi đồng ý với{' '}
+                  <Link
+                    to="/terms"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-foreground underline decoration-input underline-offset-4 hover:decoration-foreground"
+                  >
+                    Điều khoản sử dụng
+                  </Link>{' '}
+                  và{' '}
+                  <Link
+                    to="/privacy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-foreground underline decoration-input underline-offset-4 hover:decoration-foreground"
+                  >
+                    Chính sách bảo mật
+                  </Link>{' '}
+                  {requiredMark}
+                </label>
+              </div>
+              {fieldErrors.acceptedTerms && (
+                <p
+                  id="reg-acceptedTerms-error"
+                  role="alert"
+                  className="text-xs font-medium text-destructive"
+                >
+                  {fieldErrors.acceptedTerms}
+                </p>
+              )}
+            </div>
 
             <Button type="submit" size="lg" className="mt-1 w-full" disabled={isSubmitting}>
               {isSubmitting && <LoaderCircle aria-hidden="true" className="animate-spin" />}

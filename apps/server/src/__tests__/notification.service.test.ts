@@ -345,4 +345,85 @@ describe('NotificationService (Unit)', () => {
       expect(await service.sendPaymentReceipt({ ...payload, paymentMethod: 'CASH' })).toBe(false);
     });
   });
+
+  describe('venue contact footer across booking emails (CWB-101)', () => {
+    it('renders escaped contact details, opening hours, and https map link in all 6 booking emails', async () => {
+      const service = new NotificationService(
+        { smtpUser: 'test-user', smtpPass: 'test-pass' },
+        {
+          address: 'Tầng 5 & <b>Quận 1</b>',
+          hotline: '028 3822 8899',
+          email: 'desk@cospace.example',
+          mapsUrl: 'https://maps.google.com/?q=Co-Space',
+        },
+      );
+
+      const base = {
+        recipientEmail: 'customer@example.com',
+        customerName: 'Nguyen Van A',
+        bookingCode: 'CS-20261128-ABCD',
+        roomName: 'Room A',
+        startTime: new Date('2026-11-29T02:00:00Z'),
+        endTime: new Date('2026-11-29T04:00:00Z'),
+      };
+
+      await service.sendBookingConfirmation({ ...base, totalAmount: '200000' });
+      await service.sendBookingRescheduled({ ...base, totalAmount: '200000', reason: 'Đổi giờ' });
+      await service.sendBookingReminder({ ...base, totalAmount: '200000', isPaid: false });
+      await service.sendPaymentReceipt({
+        ...base,
+        totalAmount: '200000',
+        paymentMethod: 'CASH',
+        paidAt: new Date('2026-11-28T09:00:00Z'),
+      });
+      await service.sendBookingCancellation({ ...base, reason: 'Bận đột xuất' });
+      await service.sendBookingRoomUnavailable({
+        ...base,
+        totalAmount: '200000',
+        isPaid: false,
+        cause: 'ROOM_MAINTENANCE',
+        reason: 'Bảo trì điều hòa',
+      });
+
+      expect(mockSendMail).toHaveBeenCalledTimes(6);
+      for (const [mail] of mockSendMail.mock.calls) {
+        expect(mail.html).toContain('Tầng 5 &amp; &lt;b&gt;Quận 1&lt;/b&gt;');
+        expect(mail.html).not.toContain('<b>Quận 1</b>');
+        expect(mail.html).toContain('028 3822 8899');
+        expect(mail.html).toContain('desk@cospace.example');
+        expect(mail.html).toContain('07:00 – 22:00 (GMT+7)');
+        expect(mail.html).toContain('https://maps.google.com/?q=Co-Space');
+        expect(mail.text).toContain('Tầng 5 & <b>Quận 1</b>');
+        expect(mail.text).toContain('07:00 – 22:00 (GMT+7)');
+      }
+    });
+
+    it('omits map link cleanly when mapsUrl is null', async () => {
+      const service = new NotificationService(
+        { smtpUser: 'test-user', smtpPass: 'test-pass' },
+        {
+          address: '123 Nguyễn Huệ, Quận 1',
+          hotline: '028 3822 8899',
+          email: 'desk@cospace.example',
+          mapsUrl: null,
+        },
+      );
+
+      await service.sendBookingConfirmation({
+        recipientEmail: 'customer@example.com',
+        customerName: 'Nguyen Van A',
+        bookingCode: 'CS-20261128-NOMAP',
+        roomName: 'Room A',
+        startTime: new Date('2026-11-29T02:00:00Z'),
+        endTime: new Date('2026-11-29T04:00:00Z'),
+        totalAmount: '200000',
+      });
+
+      expect(mockSendMail).toHaveBeenCalledTimes(1);
+      const [mail] = mockSendMail.mock.calls[0];
+      expect(mail.html).toContain('123 Nguyễn Huệ, Quận 1');
+      expect(mail.html).not.toContain('Xem bản đồ');
+      expect(mail.text).not.toContain('Bản đồ:');
+    });
+  });
 });
