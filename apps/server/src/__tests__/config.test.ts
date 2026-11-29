@@ -50,6 +50,22 @@ it.each(['', '0s', '-1h', 'invalid', '3600', '1.5h', '999999999999999999999d'])(
   },
 );
 
+it.each(['', '0s', '-1h', 'invalid', '3600', '1.5h', '999999999999999999999d'])(
+  'fails startup for invalid SESSION_MAX_LIFETIME %s (CWB-102)',
+  async (value) => {
+    vi.stubEnv('SESSION_MAX_LIFETIME', value);
+    vi.resetModules();
+    await expect(import('../config/env.config.js')).rejects.toThrow('SESSION_MAX_LIFETIME');
+  },
+);
+
+it('fails startup when SESSION_MAX_LIFETIME is shorter than JWT_EXPIRES_IN (CWB-102)', async () => {
+  vi.stubEnv('JWT_EXPIRES_IN', '2h');
+  vi.stubEnv('SESSION_MAX_LIFETIME', '1h');
+  vi.resetModules();
+  await expect(import('../config/env.config.js')).rejects.toThrow('SESSION_MAX_LIFETIME');
+});
+
 it.each([
   ['15m', 900],
   ['1h', 3600],
@@ -58,9 +74,11 @@ it.each([
   ['30s', 30],
 ])('normalizes %s to seconds', async (value, seconds) => {
   vi.stubEnv('JWT_EXPIRES_IN', String(value));
+  vi.stubEnv('SESSION_MAX_LIFETIME', '2d');
   vi.resetModules();
   const { ENV } = await import('../config/env.config.js');
   expect(ENV.JWT_EXPIRES_IN_SECONDS).toBe(seconds);
+  expect(ENV.SESSION_MAX_LIFETIME_SECONDS).toBe(172800);
 });
 
 it.each([undefined, 'not a URL', 'mysql://localhost/cospace', 'postgres://localhost/cospace_test'])(

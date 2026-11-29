@@ -50,6 +50,7 @@ export const verifyEmailSchema = z
   .strict();
 
 export const resendVerificationSchema = z.object({}).strict();
+export const extendSessionSchema = z.object({}).strict();
 
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;

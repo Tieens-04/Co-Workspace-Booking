@@ -8,9 +8,14 @@ import { Role } from '@prisma/client';
 import { AuthService } from '../services/auth.service.js';
 import { UserRepository } from '../repositories/user.repository.js';
 import { Prisma } from '@prisma/client';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { hashResetToken } from '../services/password-reset.service.js';
 import { ipKeyGenerator } from 'express-rate-limit';
-import { registerRateLimiter } from '../middlewares/rate-limit.middleware.js';
+import {
+  extendSessionIpRateLimiter,
+  extendSessionUserRateLimiter,
+  registerRateLimiter,
+} from '../middlewares/rate-limit.middleware.js';
 
 describe('Auth Integration & Unit Tests', () => {
   const testPrefix = `test_${randomUUID()}`;
@@ -436,6 +441,211 @@ describe('Auth Integration & Unit Tests', () => {
 
       expect(decoded.passwordHash).toBeUndefined();
       expect(decoded.password).toBeUndefined();
+    });
+  });
+
+  describe('POST /api/v1/auth/extend-session (CWB-102, real MySQL)', () => {
+    it('extends an active session preserving sa/mse and rejects revoked, locked, deleted, and max-capped tokens', async () => {
+      const email = `${testPrefix}_extend_${randomUUID()}@example.com`;
+      const user = await prisma.user.create({
+        data: {
+          email,
+          passwordHash: await hashPassword(customerPassword),
+          fullName: 'Extend User',
+          role: Role.CUSTOMER,
+        },
+      });
+
+      try {
+        const loginRes = await request(app).post('/api/v1/auth/login').send({
+          email,
+          password: customerPassword,
+        });
+        expect(loginRes.status).toBe(200);
+        const initialToken = loginRes.body.data.accessToken as string;
+        const initialClaims = verifyToken<JwtCustomPayload>(initialToken);
+        expect(initialClaims.sa).toBeDefined();
+        expect(initialClaims.mse).toBeDefined();
+
+        const extendRes = await request(app)
+          .post('/api/v1/auth/extend-session')
+          .set('Authorization', `Bearer ${initialToken}`)
+          .send({});
+        expect(extendRes.status).toBe(200);
+        expect(extendRes.body.data.tokenType).toBe('Bearer');
+        const extendedClaims = verifyToken<JwtCustomPayload>(extendRes.body.data.accessToken);
+        expect(extendedClaims.sa).toBe(initialClaims.sa);
+        expect(extendedClaims.mse).toBe(initialClaims.mse);
+
+        // 2. Max session cap reached -> 401 SESSION_MAX_LIFETIME_EXCEEDED
+        const nowSec = Math.floor(Date.now() / 1000);
+        const cappedToken = generateToken({
+          sub: user.id,
+          role: user.role,
+          tv: user.tokenVersion,
+          sa: nowSec - 50000,
+          mse: nowSec,
+        });
+        const cappedRes = await request(app)
+          .post('/api/v1/auth/extend-session')
+          .set('Authorization', `Bearer ${cappedToken}`)
+          .send({});
+        expect(cappedRes.status).toBe(401);
+        expect(cappedRes.body.code).toBe('SESSION_MAX_LIFETIME_EXCEEDED');
+
+        // 3. Logout everywhere revokes extension
+        const logoutAllRes = await request(app)
+          .post('/api/v1/me/logout-all')
+          .set('Authorization', `Bearer ${extendRes.body.data.accessToken}`)
+          .send({});
+        expect(logoutAllRes.status).toBe(200);
+
+        const afterRevoke = await request(app)
+          .post('/api/v1/auth/extend-session')
+          .set('Authorization', `Bearer ${extendRes.body.data.accessToken}`)
+          .send({});
+        expect(afterRevoke.status).toBe(401);
+        expect(afterRevoke.body.code).toBe('UNAUTHORIZED');
+
+        // 4. Change password issues fresh sa/mse and revokes previous token
+        const preChangeLogin = await request(app).post('/api/v1/auth/login').send({
+          email,
+          password: customerPassword,
+        });
+        const preChangeToken = preChangeLogin.body.data.accessToken as string;
+        const newPassword = 'NewPassword123!';
+        const changePwdRes = await request(app)
+          .post('/api/v1/me/password')
+          .set('Authorization', `Bearer ${preChangeToken}`)
+          .send({ currentPassword: customerPassword, newPassword });
+        expect(changePwdRes.status).toBe(200);
+        const changedClaims = verifyToken<JwtCustomPayload>(changePwdRes.body.data.accessToken);
+        expect(changedClaims.sa).toBeDefined();
+        expect(changedClaims.mse).toBeDefined();
+
+        const oldAfterChange = await request(app)
+          .post('/api/v1/auth/extend-session')
+          .set('Authorization', `Bearer ${preChangeToken}`)
+          .send({});
+        expect(oldAfterChange.status).toBe(401);
+
+        // 5. Reset password revokes previous token
+        const rawResetToken = randomBytes(32).toString('base64url');
+        await prisma.passwordResetToken.create({
+          data: {
+            userId: user.id,
+            tokenHash: hashResetToken(rawResetToken),
+            expiresAt: new Date(Date.now() + 30 * 60 * 1000),
+          },
+        });
+        const resetPwdRes = await request(app).post('/api/v1/auth/reset-password').send({
+          token: rawResetToken,
+          newPassword: customerPassword,
+        });
+        expect(resetPwdRes.status).toBe(200);
+
+        const afterReset = await request(app)
+          .post('/api/v1/auth/extend-session')
+          .set('Authorization', `Bearer ${changePwdRes.body.data.accessToken}`)
+          .send({});
+        expect(afterReset.status).toBe(401);
+
+        // 6. Re-login, then lock account -> 401; soft-delete account -> 401
+        const reloginRes = await request(app).post('/api/v1/auth/login').send({
+          email,
+          password: customerPassword,
+        });
+        const freshToken = reloginRes.body.data.accessToken as string;
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { lockedAt: new Date(), lockReason: 'Test lock', tokenVersion: { increment: 1 } },
+        });
+        const afterLock = await request(app)
+          .post('/api/v1/auth/extend-session')
+          .set('Authorization', `Bearer ${freshToken}`)
+          .send({});
+        expect(afterLock.status).toBe(401);
+
+        const deletedToken = generateToken({
+          sub: user.id,
+          role: user.role,
+          tv: user.tokenVersion + 1,
+        });
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { lockedAt: null, lockReason: null, deletedAt: new Date() },
+        });
+        const afterDelete = await request(app)
+          .post('/api/v1/auth/extend-session')
+          .set('Authorization', `Bearer ${deletedToken}`)
+          .send({});
+        expect(afterDelete.status).toBe(401);
+        expect(afterDelete.body.code).toBe('UNAUTHORIZED');
+      } finally {
+        await extendSessionUserRateLimiter.resetKey(`user:${user.id}`);
+        for (const address of ['127.0.0.1', '::ffff:127.0.0.1', '::1']) {
+          await extendSessionIpRateLimiter.resetKey(ipKeyGenerator(address, 56));
+        }
+        await prisma.passwordResetToken.deleteMany({ where: { userId: user.id } });
+        await prisma.user.deleteMany({ where: { id: user.id } });
+      }
+    });
+
+    it('enforces per-user rate limiting on POST /api/v1/auth/extend-session (429) without blocking another user on same IP', async () => {
+      const emailA = `${testPrefix}_rl_${randomUUID()}@example.com`;
+      const emailB = `${testPrefix}_rl_b_${randomUUID()}@example.com`;
+      const passwordHash = await hashPassword(customerPassword);
+      const userA = await prisma.user.create({
+        data: {
+          email: emailA,
+          passwordHash,
+          fullName: 'Rate Limit User A',
+          role: Role.CUSTOMER,
+        },
+      });
+      const userB = await prisma.user.create({
+        data: {
+          email: emailB,
+          passwordHash,
+          fullName: 'Rate Limit User B',
+          role: Role.CUSTOMER,
+        },
+      });
+
+      try {
+        const tokenA = generateToken({ sub: userA.id, role: userA.role, tv: userA.tokenVersion });
+        const tokenB = generateToken({ sub: userB.id, role: userB.role, tv: userB.tokenVersion });
+        for (let i = 0; i < 15; i++) {
+          const res = await request(app)
+            .post('/api/v1/auth/extend-session')
+            .set('Authorization', `Bearer ${tokenA}`)
+            .send({});
+          expect(res.status).toBe(200);
+        }
+
+        for (let i = 0; i < 22; i++) {
+          const blocked = await request(app)
+            .post('/api/v1/auth/extend-session')
+            .set('Authorization', `Bearer ${tokenA}`)
+            .send({});
+          expect(blocked.status).toBe(429);
+          expect(blocked.body.code).toBe('TOO_MANY_REQUESTS');
+        }
+
+        // User B from the same IP must still succeed (user 429 did not consume IP quota)
+        const userBRes = await request(app)
+          .post('/api/v1/auth/extend-session')
+          .set('Authorization', `Bearer ${tokenB}`)
+          .send({});
+        expect(userBRes.status).toBe(200);
+      } finally {
+        await extendSessionUserRateLimiter.resetKey(`user:${userA.id}`);
+        await extendSessionUserRateLimiter.resetKey(`user:${userB.id}`);
+        for (const address of ['127.0.0.1', '::ffff:127.0.0.1', '::1']) {
+          await extendSessionIpRateLimiter.resetKey(ipKeyGenerator(address, 56));
+        }
+        await prisma.user.deleteMany({ where: { id: { in: [userA.id, userB.id] } } });
+      }
     });
   });
 });

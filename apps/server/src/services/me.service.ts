@@ -53,7 +53,11 @@ export class MeService {
    * every token issued earlier (other devices) gets 401, this session continues with the fresh
    * token returned here.
    */
-  async changePassword(userId: string, input: ChangePasswordInput): Promise<LoginResult> {
+  async changePassword(
+    userId: string,
+    input: ChangePasswordInput,
+    now: Date = new Date(),
+  ): Promise<LoginResult> {
     const user = await this.userRepo.findById(userId);
     if (!user || user.deletedAt) throw accountDeletedError();
 
@@ -71,11 +75,15 @@ export class MeService {
     if (result.status === 'NOT_FOUND') throw accountDeletedError();
     if (result.status === 'LOCKED') throw accountLockedError();
 
+    const nowSec = Math.floor(now.getTime() / 1000);
     return {
       accessToken: generateToken({
         sub: result.user.id,
         role: result.user.role,
         tv: result.user.tokenVersion,
+        sa: nowSec,
+        mse: nowSec + ENV.SESSION_MAX_LIFETIME_SECONDS,
+        iat: nowSec,
       }),
       tokenType: 'Bearer',
       expiresIn: ENV.JWT_EXPIRES_IN_SECONDS,

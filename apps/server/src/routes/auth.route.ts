@@ -9,6 +9,7 @@ import {
   resetPasswordSchema,
   verifyEmailSchema,
   resendVerificationSchema,
+  extendSessionSchema,
 } from '../validators/auth.validator.js';
 import {
   loginEmailRateLimiter,
@@ -20,6 +21,8 @@ import {
   registerRateLimiter,
   verifyEmailRateLimiter,
   resendVerificationRateLimiter,
+  extendSessionIpRateLimiter,
+  extendSessionUserRateLimiter,
 } from '../middlewares/rate-limit.middleware.js';
 
 const router = Router();
@@ -73,6 +76,15 @@ router.post(
   resendVerificationRateLimiter,
   validateBody(resendVerificationSchema),
   authController.resendVerification,
+);
+
+router.post(
+  '/extend-session',
+  extendSessionIpRateLimiter,
+  verifyToken,
+  extendSessionUserRateLimiter,
+  validateBody(extendSessionSchema),
+  authController.extendSession,
 );
 
 export default router;

@@ -63,6 +63,14 @@ export function decodeJwt(token: string): JwtPayload | null {
       role: payload.role as Role,
       exp: payload.exp,
       iat: typeof payload.iat === 'number' ? payload.iat : undefined,
+      sa:
+        typeof payload.sa === 'number' && Number.isSafeInteger(payload.sa) && payload.sa > 0
+          ? payload.sa
+          : undefined,
+      mse:
+        typeof payload.mse === 'number' && Number.isSafeInteger(payload.mse) && payload.mse > 0
+          ? payload.mse
+          : undefined,
     };
   } catch {
     return null;

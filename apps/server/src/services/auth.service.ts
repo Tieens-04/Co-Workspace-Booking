@@ -13,6 +13,7 @@ import {
 import { enqueueAccountEmail } from '../repositories/email-outbox.repository.js';
 import { emailOutboxService, EmailOutboxService } from './email-outbox.service.js';
 import { RegisterInput, LoginInput } from '../validators/auth.validator.js';
+import type { RequestUser, SessionClaims } from '../types/auth.type.js';
 
 export interface SafeUser {
   id: string;
@@ -28,6 +29,12 @@ export interface LoginResult {
   tokenType: 'Bearer';
   expiresIn: number;
   user: SafeUser;
+}
+
+export interface ExtendSessionResult {
+  accessToken: string;
+  tokenType: 'Bearer';
+  expiresIn: number;
 }
 
 export class AuthService {
@@ -93,7 +100,7 @@ export class AuthService {
     }
   }
 
-  async login(dto: LoginInput): Promise<LoginResult> {
+  async login(dto: LoginInput, now: Date = new Date()): Promise<LoginResult> {
     const normalizedEmail = dto.email.trim().toLowerCase();
 
     const user = await this.userRepo.findByEmail(normalizedEmail);
@@ -113,10 +120,14 @@ export class AuthService {
       throw accountLockedError();
     }
 
+    const nowSec = Math.floor(now.getTime() / 1000);
     const accessToken = generateToken({
       sub: user.id,
       role: user.role,
       tv: user.tokenVersion,
+      sa: nowSec,
+      mse: nowSec + ENV.SESSION_MAX_LIFETIME_SECONDS,
+      iat: nowSec,
     });
 
     return {
@@ -131,6 +142,55 @@ export class AuthService {
         role: user.role,
         emailVerifiedAt: user.emailVerifiedAt,
       },
+    };
+  }
+
+  /**
+   * CWB-102: Sliding session renewal bounded by the original session start (`sa`) and max lifetime
+   * (`mse`). Re-checks live DB state so revoked/locked/deleted accounts cannot renew.
+   */
+  async extendSession(
+    userIdentity: RequestUser,
+    claims: SessionClaims,
+    now: Date = new Date(),
+  ): Promise<ExtendSessionResult> {
+    const user = await this.userRepo.findById(userIdentity.sub);
+    const expectedTv = claims.tv;
+    if (!user || user.deletedAt || user.lockedAt || user.tokenVersion !== expectedTv) {
+      throw new AppError('UNAUTHORIZED', 'Token không hợp lệ hoặc đã hết hạn', 401);
+    }
+
+    const nowSec = Math.floor(now.getTime() / 1000);
+    const sessionStartedAt = claims.sa ?? claims.iat ?? nowSec;
+    const envMaxExp = sessionStartedAt + ENV.SESSION_MAX_LIFETIME_SECONDS;
+    const effectiveMaxExp = claims.mse !== undefined ? Math.min(claims.mse, envMaxExp) : envMaxExp;
+    const remainingMaxSeconds = effectiveMaxExp - nowSec;
+
+    if (remainingMaxSeconds <= 0) {
+      throw new AppError(
+        'SESSION_MAX_LIFETIME_EXCEEDED',
+        'Phiên làm việc đã đạt thời gian tối đa. Vui lòng đăng nhập lại.',
+        401,
+      );
+    }
+
+    const expiresIn = Math.min(ENV.JWT_EXPIRES_IN_SECONDS, remainingMaxSeconds);
+    const accessToken = generateToken(
+      {
+        sub: user.id,
+        role: user.role,
+        tv: user.tokenVersion,
+        sa: sessionStartedAt,
+        mse: effectiveMaxExp,
+        iat: nowSec,
+      },
+      { expiresIn },
+    );
+
+    return {
+      accessToken,
+      tokenType: 'Bearer',
+      expiresIn,
     };
   }
 }

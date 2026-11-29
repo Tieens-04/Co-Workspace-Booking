@@ -2,10 +2,18 @@ import { Role } from '../types/auth';
 
 const UUID_SEGMENT = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 const PROTECTED_PREFIXES = ['/bookings', '/booking-confirmation', '/account', '/admin'] as const;
+const AUTH_FLOW_PATHS = [
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/reset-password',
+  '/verify-email',
+] as const;
+const ROOM_DETAIL_PATTERN = /^\/rooms\/[a-zA-Z0-9_-]+$/i;
 
 const CUSTOMER_ALLOWED_PATTERNS: RegExp[] = [
   /^\/rooms$/i,
-  /^\/rooms\/[a-zA-Z0-9_-]+$/i,
+  ROOM_DETAIL_PATTERN,
   /^\/bookings$/i,
   new RegExp(`^\\/bookings\\/${UUID_SEGMENT}$`, 'i'),
   /^\/booking-confirmation$/i,
@@ -70,12 +78,26 @@ export function isLoginPathname(pathname: string): boolean {
   return stripTrailingSlash(pathname).toLowerCase() === '/login';
 }
 
+/** Returns true for auth-flow routes where session expiry warning modals should not appear. */
+export function isAuthFlowPathname(pathname: string): boolean {
+  const normalized = stripTrailingSlash(pathname).toLowerCase();
+  return AUTH_FLOW_PATHS.some((authPath) => authPath === normalized);
+}
+
 /** Returns true for routes that require an authenticated session. */
 export function isProtectedPathname(pathname: string): boolean {
   const normalized = stripTrailingSlash(pathname).toLowerCase();
   return PROTECTED_PREFIXES.some(
     (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`),
   );
+}
+
+/**
+ * Returns true when an active-session timer expiry should redirect to `/login` with `state.from`
+ * (protected routes plus `/rooms/:id` where a customer may be selecting booking slots).
+ */
+export function shouldRedirectOnTimerExpiry(pathname: string): boolean {
+  return isProtectedPathname(pathname) || ROOM_DETAIL_PATTERN.test(stripTrailingSlash(pathname));
 }
 
 /**

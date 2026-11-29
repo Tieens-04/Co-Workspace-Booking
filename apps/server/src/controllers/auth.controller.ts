@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { authService, AuthService } from '../services/auth.service.js';
+import { AppError } from '../utils/error.util.js';
 import { sendSuccess } from '../utils/response.util.js';
 import { passwordResetService, PasswordResetService } from '../services/password-reset.service.js';
 import {
@@ -68,6 +69,18 @@ export class AuthController {
     try {
       const result = await this.service.login(req.body);
       return sendSuccess(res, result, 'Đăng nhập thành công', 200);
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  extendSession = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      if (!req.user || !req.sessionClaims) {
+        throw new AppError('UNAUTHORIZED', 'Token không hợp lệ hoặc đã hết hạn', 401);
+      }
+      const result = await this.service.extendSession(req.user, req.sessionClaims);
+      return sendSuccess(res, result, 'Gia hạn phiên làm việc thành công', 200);
     } catch (err) {
       return next(err);
     }

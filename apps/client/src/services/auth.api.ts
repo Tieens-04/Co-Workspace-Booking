@@ -1,6 +1,7 @@
 import { apiClient } from './api';
 import {
   ApiSuccessResponse,
+  ExtendSessionData,
   LoginData,
   LoginRequest,
   RegisterRequest,
@@ -46,6 +47,17 @@ export const authApi = {
 
   async login(payload: LoginRequest): Promise<ApiSuccessResponse<LoginData>> {
     const response = await apiClient.post<ApiSuccessResponse<LoginData>>('/auth/login', payload);
+    return response.data;
+  },
+
+  async extendSession(options?: {
+    silent?: boolean;
+  }): Promise<ApiSuccessResponse<ExtendSessionData>> {
+    const response = await apiClient.post<ApiSuccessResponse<ExtendSessionData>>(
+      '/auth/extend-session',
+      {},
+      options?.silent ? { silentExtend: true } : undefined,
+    );
     return response.data;
   },
 };
