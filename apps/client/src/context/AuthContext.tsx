@@ -1,21 +1,46 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import axios from 'axios';
 import { setUnauthorizedHandler } from '../services/api';
+import { authApi } from '../services/auth.api';
 import { meApi } from '../services/me.api';
-import { AuthPrincipal, SafeUser } from '../types/auth';
-import { getLoginRedirectFrom, isLoginPathname, isProtectedPathname } from '../utils/authRedirect';
+import { AuthPrincipal, JwtPayload, SafeUser } from '../types/auth';
+import {
+  getLoginRedirectFrom,
+  isAuthFlowPathname,
+  isLoginPathname,
+  isProtectedPathname,
+  shouldRedirectOnTimerExpiry,
+} from '../utils/authRedirect';
 import {
   decodeJwt,
   getStoredToken,
   getValidPrincipalFromToken,
+  isTokenExpired,
   removeStoredToken,
   setStoredToken,
   TOKEN_STORAGE_KEY,
 } from '../utils/token';
 import { sanitizeHistoryState } from '../utils/history';
+import { SessionExpiryDialog } from '../components/auth/SessionExpiryDialog';
 import { AuthContext, AuthContextType } from './auth-context-base';
 
 const MAX_TIMER_DELAY_MS = 2_147_483_647;
+const WARNING_LEAD_MS = 5 * 60 * 1000;
+const ACTIVITY_RENEW_WINDOW_MS = 15 * 60 * 1000;
+const ACTIVITY_RETRY_COOLDOWN_MS = 60 * 1000;
+
+function getTokenTiming(payload: JwtPayload) {
+  const lifetimeMs =
+    payload.iat !== undefined && payload.exp > payload.iat
+      ? (payload.exp - payload.iat) * 1000
+      : 60 * 60 * 1000;
+  return {
+    warningLeadMs: Math.min(WARNING_LEAD_MS, Math.floor(lifetimeMs / 3)),
+    activityWindowMs: Math.min(ACTIVITY_RENEW_WINDOW_MS, Math.floor(lifetimeMs / 2)),
+    canExtend: payload.mse === undefined || payload.mse > payload.exp,
+  };
+}
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const navigate = useNavigate();
@@ -31,6 +56,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [sessionExpired, setSessionExpired] = useState<boolean>(false);
   const [pendingLoginRedirectKey, setPendingLoginRedirectKey] = useState<string | null>(null);
+  const [warningOpen, setWarningOpen] = useState<boolean>(false);
+  const [remainingSeconds, setRemainingSeconds] = useState<number>(0);
+  const [isExtending, setIsExtending] = useState<boolean>(false);
+  const [extendError, setExtendError] = useState<string | null>(null);
+  const [maxCappedToken, setMaxCappedToken] = useState<string | null>(null);
+
+  const tokenRef = useRef<string | null>(token);
+  tokenRef.current = token;
+  const dismissedTokenRef = useRef<string | null>(null);
+  const extendPromiseRef = useRef<Promise<boolean> | null>(null);
+  const interactiveExtendRef = useRef<boolean>(false);
+  const lastSilentFailAtRef = useRef<number>(0);
+
+  const activePayload = useMemo(() => (token ? decodeJwt(token) : null), [token]);
+  const canExtendCurrentSession = Boolean(
+    activePayload && maxCappedToken !== token && getTokenTiming(activePayload).canExtend,
+  );
+  const isDialogOpen = Boolean(
+    token && principal && warningOpen && !isAuthFlowPathname(location.pathname),
+  );
+  const warningOpenRef = useRef<boolean>(false);
+  warningOpenRef.current = isDialogOpen;
+
   const isRedirectingToLogin =
     pendingLoginRedirectKey !== null &&
     !isLoginPathname(location.pathname) &&
@@ -46,6 +94,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setPrincipal(null);
     setSessionExpired(false);
     setPendingLoginRedirectKey(null);
+    setWarningOpen(false);
+    setExtendError(null);
+    setMaxCappedToken(null);
+    dismissedTokenRef.current = null;
+    lastSilentFailAtRef.current = 0;
   }, []);
 
   const redirectForExpiredSession = useCallback(() => {
@@ -56,6 +109,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setToken(null);
     setPrincipal(null);
     setSessionExpired(true);
+    setWarningOpen(false);
+    setExtendError(null);
+    setMaxCappedToken(null);
+    dismissedTokenRef.current = null;
+    lastSilentFailAtRef.current = 0;
     setPendingLoginRedirectKey(
       isLoginPathname(currentLocation.pathname) ? null : currentLocation.key,
     );
@@ -90,6 +148,103 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [clearLocalSession, redirectForExpiredSession]);
 
+  const handleTimerExpiry = useCallback(() => {
+    if (shouldRedirectOnTimerExpiry(locationRef.current.pathname)) {
+      redirectForExpiredSession();
+    } else {
+      clearLocalSession();
+    }
+  }, [clearLocalSession, redirectForExpiredSession]);
+
+  const extendSessionInternal = useCallback((options: { silent: boolean }): Promise<boolean> => {
+    if (extendPromiseRef.current) {
+      if (!options.silent) {
+        interactiveExtendRef.current = true;
+        setIsExtending(true);
+        setExtendError(null);
+      }
+      return extendPromiseRef.current;
+    }
+    const requestToken = tokenRef.current;
+    if (!requestToken) return Promise.resolve(false);
+
+    interactiveExtendRef.current = !options.silent;
+    if (!options.silent) {
+      setIsExtending(true);
+      setExtendError(null);
+    }
+
+    let promise!: Promise<boolean>;
+    promise = (async () => {
+      try {
+        const res = await authApi.extendSession({ silent: options.silent });
+        // Discard stale response if user switched account or logged out while request was in flight.
+        if (getStoredToken() !== requestToken) return false;
+        const nextToken = res.data.accessToken;
+        const decodedNext = decodeJwt(nextToken);
+        const validPrincipal =
+          decodedNext && !isTokenExpired(decodedNext)
+            ? { id: decodedNext.sub, role: decodedNext.role }
+            : null;
+        if (!validPrincipal || !setStoredToken(nextToken)) {
+          if (interactiveExtendRef.current) {
+            setExtendError('Không thể lưu phiên mới trên trình duyệt. Vui lòng thử lại.');
+          }
+          return false;
+        }
+        dismissedTokenRef.current = null;
+        lastSilentFailAtRef.current = 0;
+        setMaxCappedToken(null);
+        setToken(nextToken);
+        setPrincipal((current) =>
+          current && current.id === validPrincipal.id
+            ? { ...current, role: validPrincipal.role }
+            : validPrincipal,
+        );
+        setSessionExpired(false);
+        setWarningOpen(false);
+        setExtendError(null);
+        return true;
+      } catch (err: unknown) {
+        if (getStoredToken() !== requestToken) return false;
+        if (axios.isAxiosError(err) && err.response?.status === 401) {
+          const code = (err.response.data as { code?: unknown } | undefined)?.code;
+          if (code === 'SESSION_MAX_LIFETIME_EXCEEDED') {
+            setMaxCappedToken(requestToken);
+            setExtendError(null);
+          }
+          return false;
+        }
+        if (!interactiveExtendRef.current) {
+          lastSilentFailAtRef.current = Date.now();
+          return false;
+        }
+        const serverMessage = axios.isAxiosError(err)
+          ? (err.response?.data as { message?: string } | undefined)?.message
+          : undefined;
+        setExtendError(serverMessage || 'Không thể gia hạn phiên lúc này. Vui lòng thử lại.');
+        return false;
+      } finally {
+        if (extendPromiseRef.current === promise) {
+          const wasInteractive = interactiveExtendRef.current;
+          extendPromiseRef.current = null;
+          interactiveExtendRef.current = false;
+          if (wasInteractive) {
+            setIsExtending(false);
+          }
+        }
+      }
+    })();
+
+    extendPromiseRef.current = promise;
+    return promise;
+  }, []);
+
+  const extendSession = useCallback(
+    () => extendSessionInternal({ silent: false }),
+    [extendSessionInternal],
+  );
+
   const login = useCallback((accessToken: string, user: SafeUser) => {
     if (!setStoredToken(accessToken)) {
       removeStoredToken();
@@ -98,6 +253,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return false;
     }
 
+    dismissedTokenRef.current = null;
+    lastSilentFailAtRef.current = 0;
+    setMaxCappedToken(null);
     setToken(accessToken);
     setPrincipal({
       id: user.id,
@@ -138,12 +296,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         invalidatePassiveSession();
         return;
       }
+      if (context.isSilentExtend && !interactiveExtendRef.current) {
+        handleTimerExpiry();
+        return;
+      }
       redirectForExpiredSession();
     });
     return () => {
       setUnauthorizedHandler(null);
     };
-  }, [invalidatePassiveSession, redirectForExpiredSession]);
+  }, [handleTimerExpiry, invalidatePassiveSession, redirectForExpiredSession]);
 
   // Handle cross-tab synchronization
   useEffect(() => {
@@ -152,9 +314,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // Ignore an older queued event if storage already contains a newer session value.
         if (getStoredToken() !== event.newValue) return;
 
+        const currentToken = tokenRef.current;
         if (!event.newValue) {
           // Token removed in another tab
-          if (token) {
+          if (currentToken) {
             if (isProtectedPathname(locationRef.current.pathname)) {
               logout('userAction');
             } else {
@@ -165,10 +328,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           // Token updated in another tab
           const validPrincipal = getValidPrincipalFromToken(event.newValue);
           if (validPrincipal) {
+            dismissedTokenRef.current = null;
+            lastSilentFailAtRef.current = 0;
+            setMaxCappedToken(null);
             setToken(event.newValue);
-            setPrincipal(validPrincipal);
+            setPrincipal((current) =>
+              current && current.id === validPrincipal.id
+                ? { ...current, role: validPrincipal.role }
+                : validPrincipal,
+            );
             setSessionExpired(false);
-          } else if (token) {
+          } else if (currentToken) {
             invalidatePassiveSession();
           } else {
             removeStoredToken();
@@ -183,45 +353,112 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => {
       window.removeEventListener('storage', handleStorage);
     };
-  }, [logout, clearLocalSession, invalidatePassiveSession, token]);
+  }, [logout, clearLocalSession, invalidatePassiveSession]);
 
-  // Auto-logout timer when token expires
+  // Auto-logout and warning timers when token approaches or reaches expiry
   useEffect(() => {
-    if (!token) return;
+    if (!token) {
+      setWarningOpen(false);
+      setExtendError(null);
+      return;
+    }
 
-    let timerId: number | undefined;
+    let expiryTimerId: number | undefined;
+    let warningTimerId: number | undefined;
     let cancelled = false;
 
+    if (!activePayload) {
+      handleTimerExpiry();
+      return;
+    }
+
+    const { warningLeadMs } = getTokenTiming(activePayload);
+
     const scheduleExpiryCheck = () => {
-      if (cancelled) return;
+      if (cancelled || getStoredToken() !== token) return;
 
-      // A queued timer from an older session must not clear a newer session.
-      if (getStoredToken() !== token) return;
-
-      const payload = decodeJwt(token);
-      if (!payload) {
-        invalidatePassiveSession();
-        return;
-      }
-
-      const remainingMs = payload.exp * 1000 - Date.now();
+      const remainingMs = activePayload.exp * 1000 - Date.now();
       if (remainingMs <= 0) {
-        invalidatePassiveSession();
+        setWarningOpen(false);
+        handleTimerExpiry();
         return;
       }
 
-      timerId = window.setTimeout(scheduleExpiryCheck, Math.min(remainingMs, MAX_TIMER_DELAY_MS));
+      expiryTimerId = window.setTimeout(
+        scheduleExpiryCheck,
+        Math.min(remainingMs, MAX_TIMER_DELAY_MS),
+      );
     };
 
+    const scheduleWarningCheck = () => {
+      if (cancelled || getStoredToken() !== token) return;
+      if (dismissedTokenRef.current === token) return;
+
+      const remainingMs = activePayload.exp * 1000 - Date.now();
+      if (remainingMs <= 0) return;
+
+      const timeUntilWarningMs = remainingMs - warningLeadMs;
+      if (timeUntilWarningMs <= 0) {
+        setRemainingSeconds(Math.ceil(remainingMs / 1000));
+        setWarningOpen(true);
+        return;
+      }
+
+      warningTimerId = window.setTimeout(
+        scheduleWarningCheck,
+        Math.min(timeUntilWarningMs, MAX_TIMER_DELAY_MS),
+      );
+    };
+
+    setWarningOpen(false);
+    setExtendError(null);
     scheduleExpiryCheck();
+    scheduleWarningCheck();
 
     return () => {
       cancelled = true;
-      if (timerId !== undefined) {
-        window.clearTimeout(timerId);
+      if (expiryTimerId !== undefined) window.clearTimeout(expiryTimerId);
+      if (warningTimerId !== undefined) window.clearTimeout(warningTimerId);
+    };
+  }, [token, activePayload, handleTimerExpiry]);
+
+  // Live 1-second countdown only while the warning dialog is open
+  useEffect(() => {
+    if (!isDialogOpen || !activePayload) return;
+
+    const syncRemaining = () => {
+      setRemainingSeconds(Math.max(0, Math.ceil((activePayload.exp * 1000 - Date.now()) / 1000)));
+    };
+    syncRemaining();
+    const intervalId = window.setInterval(syncRemaining, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [isDialogOpen, activePayload]);
+
+  // Activity-assisted silent renewal when user is active near the end of an extendable window
+  useEffect(() => {
+    if (!token || !activePayload || !canExtendCurrentSession) return;
+    const { activityWindowMs } = getTokenTiming(activePayload);
+
+    const handleActivity = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (warningOpenRef.current || dismissedTokenRef.current === token) return;
+      if (isAuthFlowPathname(locationRef.current.pathname)) return;
+      if (getStoredToken() !== token) return;
+      if (extendPromiseRef.current) return;
+      if (Date.now() - lastSilentFailAtRef.current < ACTIVITY_RETRY_COOLDOWN_MS) return;
+
+      const remainingMs = activePayload.exp * 1000 - Date.now();
+      if (remainingMs > 0 && remainingMs <= activityWindowMs) {
+        void extendSessionInternal({ silent: true });
       }
     };
-  }, [token, invalidatePassiveSession]);
+
+    const events = ['pointerdown', 'keydown', 'input', 'submit'] as const;
+    events.forEach((evt) => window.addEventListener(evt, handleActivity, { passive: true }));
+    return () => {
+      events.forEach((evt) => window.removeEventListener(evt, handleActivity));
+    };
+  }, [token, activePayload, canExtendCurrentSession, extendSessionInternal]);
 
   const applyProfile = useCallback((user: SafeUser) => {
     // Only merge display fields into the matching session; id/role always come from the token.
@@ -266,6 +503,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => controller.abort();
   }, [needsProfile, principalId, token, applyProfile]);
 
+  const handleDismissWarning = useCallback(() => {
+    dismissedTokenRef.current = tokenRef.current;
+    setWarningOpen(false);
+    setExtendError(null);
+  }, []);
+
+  const handleReloginNow = useCallback(() => {
+    const currentLocation = locationRef.current;
+    const from = getLoginRedirectFrom(currentLocation);
+    sanitizeHistoryState();
+    clearLocalSession();
+    setPendingLoginRedirectKey(
+      isLoginPathname(currentLocation.pathname) ? null : currentLocation.key,
+    );
+    navigate('/login', {
+      replace: true,
+      state: from ? { from } : undefined,
+    });
+  }, [clearLocalSession, navigate]);
+
   const value = useMemo<AuthContextType>(
     () => ({
       token,
@@ -296,5 +553,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     ],
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+      <SessionExpiryDialog
+        open={isDialogOpen}
+        remainingSeconds={remainingSeconds}
+        canExtend={canExtendCurrentSession}
+        isExtending={isExtending}
+        error={extendError}
+        onExtend={() => void extendSession()}
+        onDismiss={handleDismissWarning}
+        onRelogin={handleReloginNow}
+      />
+    </AuthContext.Provider>
+  );
 };

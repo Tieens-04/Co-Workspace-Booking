@@ -22,6 +22,8 @@ export interface JwtPayload {
   role: Role;
   exp: number;
   iat?: number;
+  sa?: number;
+  mse?: number;
 }
 
 export interface ApiErrorDetail {
@@ -62,6 +64,12 @@ export interface LoginData {
   tokenType: 'Bearer';
   expiresIn: number;
   user: SafeUser;
+}
+
+export interface ExtendSessionData {
+  accessToken: string;
+  tokenType: 'Bearer';
+  expiresIn: number;
 }
 
 export interface UpdateProfileRequest {
