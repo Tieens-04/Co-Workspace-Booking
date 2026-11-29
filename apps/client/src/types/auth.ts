@@ -49,6 +49,7 @@ export interface RegisterRequest {
   password: string;
   fullName: string;
   phoneNumber?: string | null;
+  acceptedTerms: true;
 }
 
 export interface LoginRequest {

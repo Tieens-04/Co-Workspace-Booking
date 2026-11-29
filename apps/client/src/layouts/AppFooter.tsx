@@ -1,5 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ArrowUpRight } from 'lucide-react';
+import { useSiteConfig } from '../hooks/useSiteConfig';
+import { toTelHref } from '../services/site-config.api';
 
 const WORDMARK = 'Co-Space.';
 
@@ -57,20 +60,30 @@ function FooterWordmark() {
 const LINKS = [
   { to: '/', label: 'Trang chủ' },
   { to: '/rooms', label: 'Khám phá không gian' },
+  { to: '/booking-policy', label: 'Chính sách đặt phòng' },
+  { to: '/terms', label: 'Điều khoản sử dụng' },
+  { to: '/privacy', label: 'Chính sách bảo mật' },
 ];
 
-/** Minimal footer: short facts, a few real links and an oversized wordmark. */
+/** Footer with legal/policy navigation, runtime venue contact details and oversized wordmark. */
 export const AppFooter: React.FC = () => {
+  const { contact } = useSiteConfig();
+
   return (
     <footer className="mt-auto border-t">
       <div className="container-page grid gap-10 pt-14 pb-8 md:pt-20">
         <div className="grid gap-8 md:grid-cols-12">
-          <p className="max-w-[44ch] text-[0.9375rem] text-muted-foreground md:col-span-5">
-            Đặt phòng làm việc và phòng họp theo giờ. Mỗi lượt từ 1 đến 8 giờ, đặt trước ít nhất 30
-            phút. Thanh toán tại quầy.
-          </p>
-          <nav aria-label="Liên kết chân trang" className="md:col-span-4 md:col-start-7">
-            <ul className="grid gap-2 text-[0.9375rem]">
+          <div className="grid content-start gap-3 md:col-span-4">
+            <p className="max-w-[44ch] text-[0.9375rem] text-muted-foreground">
+              Đặt phòng làm việc và phòng họp theo giờ. Mỗi lượt từ 1 đến 8 giờ, đặt trước ít nhất
+              30 phút. Thanh toán tại quầy hoặc chuyển khoản.
+            </p>
+            <p className="text-sm text-muted-foreground tabular-nums">
+              Giờ mở cửa: {contact.openingTime} – {contact.closingTime} (GMT+7)
+            </p>
+          </div>
+          <nav aria-label="Liên kết chân trang" className="md:col-span-3 md:col-start-6">
+            <ul className="grid gap-1 text-[0.9375rem]">
               {LINKS.map((link) => (
                 <li key={link.to}>
                   <Link
@@ -83,10 +96,39 @@ export const AppFooter: React.FC = () => {
               ))}
             </ul>
           </nav>
-          <div className="grid content-start gap-1 text-sm text-muted-foreground md:col-span-2 md:text-right">
-            <span>Múi giờ GMT+7</span>
-            <span>Việt Nam</span>
-          </div>
+          <address className="grid content-start gap-2 text-sm not-italic text-muted-foreground md:col-span-4">
+            <p className="font-medium text-foreground">Liên hệ &amp; Lễ tân</p>
+            <p>{contact.address}</p>
+            {contact.mapsUrl && (
+              <a
+                href={contact.mapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 w-fit items-center gap-1 font-medium text-foreground underline underline-offset-4"
+              >
+                Xem bản đồ
+                <ArrowUpRight aria-hidden="true" className="size-3.5" />
+              </a>
+            )}
+            <p>
+              Hotline:{' '}
+              <a
+                href={toTelHref(contact.hotline)}
+                className="inline-flex min-h-11 items-center text-foreground underline-offset-4 hover:underline tabular-nums"
+              >
+                {contact.hotline}
+              </a>
+            </p>
+            <p>
+              Email:{' '}
+              <a
+                href={`mailto:${contact.email}`}
+                className="inline-flex min-h-11 items-center break-all text-foreground underline-offset-4 hover:underline"
+              >
+                {contact.email}
+              </a>
+            </p>
+          </address>
         </div>
         <div className="flex flex-col gap-4 border-t pt-6 md:flex-row md:items-end md:justify-between">
           <FooterWordmark />
