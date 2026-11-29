@@ -1,5 +1,5 @@
 import { Prisma, Role } from '@prisma/client';
-import { registerSchema } from '../validators/auth.validator.js';
+import { registerAccountFieldsSchema } from '../validators/auth.validator.js';
 
 /**
  * Production admin bootstrap: creates the first ADMIN from environment input.
@@ -41,7 +41,7 @@ export class AdminBootstrapError extends Error {
 
 /** Validates env input with the registration rules; issues never echo submitted values. */
 export function readAdminBootstrapInput(env: AdminBootstrapEnv) {
-  const parsed = registerSchema.safeParse({
+  const parsed = registerAccountFieldsSchema.safeParse({
     email: env.ADMIN_BOOTSTRAP_EMAIL ?? '',
     password: env.ADMIN_BOOTSTRAP_PASSWORD ?? '',
     fullName: env.ADMIN_BOOTSTRAP_FULL_NAME ?? '',

@@ -6,12 +6,20 @@ export const passwordSchema = z.string().refine((val) => Buffer.byteLength(val, 
   message: 'Mật khẩu không được vượt quá 72 bytes',
 });
 
-export const registerSchema = z
+export const registerAccountFieldsSchema = z
   .object({
     email: emailSchema,
     password: passwordSchema.min(8, 'Mật khẩu phải có ít nhất 8 ký tự'),
     fullName: z.string().trim().min(1, 'Họ và tên không được để trống').max(191),
     phoneNumber: registerPhoneSchema,
+  })
+  .strict();
+
+export const registerSchema = registerAccountFieldsSchema
+  .extend({
+    acceptedTerms: z.literal(true, {
+      error: 'Bạn phải đồng ý với Điều khoản sử dụng và Chính sách bảo mật',
+    }),
   })
   .strict();
 

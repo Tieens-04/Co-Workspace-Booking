@@ -1,6 +1,8 @@
 import nodemailer, { Transporter } from 'nodemailer';
 import { ENV } from '../config/env.config.js';
+import type { ContactConfig } from '../config/contact.config.js';
 import { parseSmtpConfig, type NotificationConfig } from '../config/smtp.config.js';
+import { CLOSING_HOUR, OPENING_HOUR } from '../utils/booking-time.util.js';
 import { logEmailFailure } from '../utils/email-log.util.js';
 import type { BookingRoomUnavailableCause } from '../types/booking.type.js';
 export type { NotificationConfig } from '../config/smtp.config.js';
@@ -100,8 +102,10 @@ const formatDate = (dateInput: Date | string): string => {
 export class NotificationService {
   private readonly transporter: Transporter | null = null;
   private readonly config: NotificationConfig;
+  private readonly contactConfig?: ContactConfig;
 
-  constructor(config?: NotificationConfig) {
+  constructor(config?: NotificationConfig, contactConfig?: ContactConfig) {
+    this.contactConfig = contactConfig;
     const smtp = config ? parseSmtpConfig(config) : ENV.SMTP;
     this.config = smtp.config;
     if (smtp.status !== 'ready') {
@@ -127,6 +131,43 @@ export class NotificationService {
   /** False when SMTP is missing/invalid, i.e. no email can be delivered at all. */
   canDeliver(): boolean {
     return this.transporter !== null;
+  }
+
+  private getContact(): ContactConfig {
+    return this.contactConfig ?? ENV.CONTACT;
+  }
+
+  private getOpeningHoursLabel(): string {
+    const pad = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
+    return `${pad(OPENING_HOUR)} – ${pad(CLOSING_HOUR)} (GMT+7)`;
+  }
+
+  private renderContactFooterHtml(): string {
+    const contact = this.getContact();
+    const hours = this.getOpeningHoursLabel();
+    const mapsLink = contact.mapsUrl
+      ? ` (<a href="${escapeHtml(contact.mapsUrl)}" style="color: #2b6cb0;">Xem bản đồ</a>)`
+      : '';
+    return `
+          <hr style="border: none; border-top: 1px solid #edf2f7; margin: 20px 0;" />
+          <div style="color: #4a5568; font-size: 12px; line-height: 1.6;">
+            <p style="margin: 2px 0;"><strong>Co-Space Working</strong> · Giờ mở cửa: ${escapeHtml(hours)}</p>
+            <p style="margin: 2px 0;">Địa chỉ: ${escapeHtml(contact.address)}${mapsLink}</p>
+            <p style="margin: 2px 0;">Hotline: ${escapeHtml(contact.hotline)} · Email hỗ trợ: ${escapeHtml(contact.email)}</p>
+          </div>
+        `;
+  }
+
+  private renderContactFooterText(): string {
+    const contact = this.getContact();
+    const hours = this.getOpeningHoursLabel();
+    const mapsLine = contact.mapsUrl ? `\nBản đồ: ${contact.mapsUrl}` : '';
+    return [
+      '---',
+      `Co-Space Working · Giờ mở cửa: ${hours}`,
+      `Địa chỉ: ${contact.address}${mapsLine}`,
+      `Hotline: ${contact.hotline} · Email hỗ trợ: ${contact.email}`,
+    ].join('\n');
   }
 
   async sendPasswordReset(payload: PasswordResetEmailPayload): Promise<boolean> {
@@ -234,8 +275,7 @@ Nếu bạn không đăng ký tài khoản này, vui lòng bỏ qua email.
             <p style="margin: 6px 0;"><strong>Tổng tiền:</strong> ${escapeHtml(formattedAmount)}</p>
           </div>
           <p>Vui lòng đến đúng giờ để nhận phòng. Nếu bạn có bất kỳ câu hỏi nào, vui lòng liên hệ ban quản lý.</p>
-          <hr style="border: none; border-top: 1px solid #edf2f7; margin: 20px 0;" />
-          <p style="color: #718096; font-size: 12px;">Co-Space Working System</p>
+          ${this.renderContactFooterHtml()}
         </div>
       `;
 
@@ -245,6 +285,7 @@ Xin chào ${payload.customerName},
 Đơn đặt phòng ${payload.bookingCode} tại ${payload.roomName} đã được xác nhận.
 Thời gian: ${startFormatted} - ${endFormatted}
 Tổng tiền: ${formattedAmount}
+${this.renderContactFooterText()}
       `.trim();
 
       await this.transporter.sendMail({
@@ -294,8 +335,7 @@ Tổng tiền: ${formattedAmount}
             <p style="margin: 6px 0;"><strong>Thời điểm thanh toán:</strong> ${escapeHtml(paidFormatted)}</p>
           </div>
           <p>Vui lòng giữ email này làm biên nhận. Nếu có sai sót, vui lòng liên hệ quầy lễ tân.</p>
-          <hr style="border: none; border-top: 1px solid #edf2f7; margin: 20px 0;" />
-          <p style="color: #718096; font-size: 12px;">Co-Space Working System</p>
+          ${this.renderContactFooterHtml()}
         </div>
       `;
 
@@ -306,6 +346,7 @@ Xin chào ${payload.customerName},
 Số tiền: ${formattedAmount}
 Phương thức: ${method}
 Thời điểm thanh toán: ${paidFormatted}
+${this.renderContactFooterText()}
       `.trim();
 
       await this.transporter.sendMail({
@@ -350,8 +391,7 @@ Thời điểm thanh toán: ${paidFormatted}
           <p><strong>Check-in:</strong> đến quầy lễ tân đúng giờ và đọc mã đặt phòng để nhận phòng.</p>
           <p><strong>Thanh toán:</strong> ${escapeHtml(paymentLine)}</p>
           <p>Nếu không thể đến, vui lòng hủy đơn trên hệ thống sớm (tối thiểu 1 giờ trước giờ bắt đầu) để nhường chỗ cho khách khác.</p>
-          <hr style="border: none; border-top: 1px solid #edf2f7; margin: 20px 0;" />
-          <p style="color: #718096; font-size: 12px;">Co-Space Working System</p>
+          ${this.renderContactFooterHtml()}
         </div>
       `;
 
@@ -363,6 +403,7 @@ Thời gian: ${startFormatted} - ${endFormatted} (giờ Việt Nam)
 Check-in: đến quầy lễ tân đúng giờ và đọc mã đặt phòng.
 Thanh toán: ${paymentLine}
 Nếu không thể đến, vui lòng hủy đơn sớm (tối thiểu 1 giờ trước giờ bắt đầu).
+${this.renderContactFooterText()}
       `.trim();
 
       await this.transporter.sendMail({
@@ -402,8 +443,7 @@ Nếu không thể đến, vui lòng hủy đơn sớm (tối thiểu 1 giờ tr
             <p style="margin: 6px 0;"><strong>Lý do hủy:</strong> ${escapeHtml(reasonDisplay)}</p>
           </div>
           <p>Nếu bạn không thực hiện yêu cầu này, vui lòng liên hệ ngay với ban quản lý Co-Space.</p>
-          <hr style="border: none; border-top: 1px solid #edf2f7; margin: 20px 0;" />
-          <p style="color: #718096; font-size: 12px;">Co-Space Working System</p>
+          ${this.renderContactFooterHtml()}
         </div>
       `;
 
@@ -413,6 +453,7 @@ Xin chào ${payload.customerName},
 Đơn đặt phòng ${payload.bookingCode} tại ${payload.roomName} đã được hủy.
 Thời gian: ${startFormatted} - ${endFormatted}
 Lý do hủy: ${reasonDisplay}
+${this.renderContactFooterText()}
       `.trim();
 
       await this.transporter.sendMail({
@@ -458,8 +499,7 @@ Lý do hủy: ${reasonDisplay}
             ${reasonHtml}
           </div>
           <p>Vui lòng đến đúng giờ để nhận phòng. Nếu bạn có bất kỳ câu hỏi nào, vui lòng liên hệ ban quản lý.</p>
-          <hr style="border: none; border-top: 1px solid #edf2f7; margin: 20px 0;" />
-          <p style="color: #718096; font-size: 12px;">Co-Space Working System</p>
+          ${this.renderContactFooterHtml()}
         </div>
       `;
 
@@ -469,6 +509,7 @@ Xin chào ${payload.customerName},
 Đơn đặt phòng ${payload.bookingCode} tại ${payload.roomName} đã được đổi lịch thành công.
 Thời gian mới: ${startFormatted} - ${endFormatted}
 Tổng tiền mới: ${formattedAmount}${reasonLine}
+${this.renderContactFooterText()}
       `.trim();
 
       await this.transporter.sendMail({
@@ -525,8 +566,7 @@ Tổng tiền mới: ${formattedAmount}${reasonLine}
           </div>
           <p>Lưu ý: Đơn đặt phòng của bạn hiện <strong>vẫn được giữ</strong> trên hệ thống (không bị tự động hủy).</p>
           ${paymentGuidanceHtml}
-          <hr style="border: none; border-top: 1px solid #edf2f7; margin: 20px 0;" />
-          <p style="color: #718096; font-size: 12px;">Co-Space Working System</p>
+          ${this.renderContactFooterHtml()}
         </div>
       `;
 
@@ -541,6 +581,7 @@ Lý do: ${payload.reason}
 Tổng tiền: ${formattedAmount}
 Lưu ý: Đơn đặt phòng của bạn hiện vẫn được giữ trên hệ thống (không bị tự động hủy).
 ${paymentGuidanceText}
+${this.renderContactFooterText()}
       `.trim();
 
       await this.transporter.sendMail({

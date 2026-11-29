@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { AppError } from './error.util.js';
 import { ENV } from '../config/env.config.js';
 
+export const SLOT_DURATION_MINUTES = 30;
 export const MIN_DURATION_MINUTES = 60;
 export const MAX_DURATION_MINUTES = 480;
 export const ADVANCE_NOTICE_MINUTES = 30;
@@ -9,6 +10,7 @@ export const CANCELLATION_MIN_LEAD_MINUTES = 60;
 export const RESCHEDULE_MIN_LEAD_MINUTES = 60;
 export const OPENING_HOUR = 7;
 export const CLOSING_HOUR = 22;
+export const VIETNAM_TIMEZONE = 'Asia/Ho_Chi_Minh';
 const VIETNAM_OFFSET_MS = 7 * 60 * 60 * 1000;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
