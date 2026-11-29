@@ -513,6 +513,27 @@ describe('Auth & RBAC Middleware', () => {
       expect(isTokenCurrent).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['negative sa', { sa: -10 }],
+      ['fractional mse', { sa: 1000, mse: 1000.5 }],
+      ['mse earlier than sa', { sa: 2000, mse: 1999 }],
+    ])(
+      'rejects a signed token with invalid sliding-session bounds (%s) before lookup (CWB-102)',
+      async (_label, extra) => {
+        isTokenCurrent.mockClear();
+        const token = jwt.sign({ sub: 'user-1', role: Role.CUSTOMER, ...extra }, ENV.JWT_SECRET, {
+          algorithm: 'HS256',
+          expiresIn: '1h',
+        });
+        const res = await request(testApp)
+          .get('/protected')
+          .set('Authorization', `Bearer ${token}`);
+        expect(res.status).toBe(401);
+        expect(res.body.code).toBe('UNAUTHORIZED');
+        expect(isTokenCurrent).not.toHaveBeenCalled();
+      },
+    );
+
     it('surfaces a failing session lookup as 500, never as a successful request', async () => {
       isTokenCurrent.mockRejectedValueOnce(new Error('db down'));
       const logSpy = vi.spyOn(console, 'error').mockImplementation(() => {});

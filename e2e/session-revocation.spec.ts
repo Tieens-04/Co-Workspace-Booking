@@ -67,3 +67,41 @@ test('password change keeps this browser signed in and kicks the second session 
     await Promise.all([first.close(), second.close()]);
   }
 });
+
+test('extends an active session via /auth/extend-session and rejects extension after logout-all (CWB-102)', async ({
+  page,
+  scenario,
+}) => {
+  await login(page, scenario.customer);
+  const initialToken = await page.evaluate(() => localStorage.getItem('cospace.accessToken'));
+  expect(initialToken).toBeTruthy();
+
+  const extendRes = await page.request.post(`${API_URL}/api/v1/auth/extend-session`, {
+    headers: { Authorization: `Bearer ${initialToken}` },
+    data: {},
+  });
+  expect(extendRes.status()).toBe(200);
+  const extendBody = (await extendRes.json()) as {
+    success: boolean;
+    data: { accessToken: string; tokenType: string; expiresIn: number };
+  };
+  expect(extendBody.success).toBe(true);
+  expect(extendBody.data.tokenType).toBe('Bearer');
+  expect(typeof extendBody.data.accessToken).toBe('string');
+
+  await page.evaluate((nextToken) => {
+    localStorage.setItem('cospace.accessToken', nextToken);
+  }, extendBody.data.accessToken);
+  await page.goto('/account');
+  await expect(page).toHaveURL(/\/account$/);
+
+  await page.getByTestId('account-logout-all-btn').click();
+  await page.getByTestId('account-logout-all-confirm').click();
+  await expect(page).toHaveURL(/\/login$/);
+
+  const afterRevoke = await page.request.post(`${API_URL}/api/v1/auth/extend-session`, {
+    headers: { Authorization: `Bearer ${extendBody.data.accessToken}` },
+    data: {},
+  });
+  expect(afterRevoke.status()).toBe(401);
+});

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, act, waitFor } from '@testing-library/react';
+import { render, screen, act, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AuthProvider } from '../context/AuthContext';
 import { AdminRoute, AuthenticatedRoute, CustomerRoute } from '../components/RouteGuard';
 import { useAuth } from '../hooks/useAuth';
@@ -18,6 +18,7 @@ const TestAuthConsumer = () => {
       <div data-testid="auth-status">{isAuthenticated ? 'AUTHENTICATED' : 'UNAUTHENTICATED'}</div>
       <div data-testid="principal-id">{principal?.id || 'NONE'}</div>
       <div data-testid="principal-role">{principal?.role || 'NONE'}</div>
+      <div data-testid="principal-fullname">{principal?.fullName || 'NONE'}</div>
       <div data-testid="token-value">{token || 'NONE'}</div>
       <div data-testid="session-expired">{sessionExpired ? 'EXPIRED' : 'ACTIVE'}</div>
 
@@ -47,12 +48,16 @@ const TestAuthConsumer = () => {
 
 const LocationProbe = () => {
   const location = useLocation();
+  const navigate = useNavigate();
   const state = location.state as { from?: string; sessionExpired?: boolean } | null;
   return (
     <div>
       <div data-testid="current-path">{location.pathname + location.search}</div>
       <div data-testid="location-from">{state?.from ?? 'NONE'}</div>
       <div data-testid="location-session-expired">{state?.sessionExpired ? 'TRUE' : 'FALSE'}</div>
+      <button type="button" onClick={() => navigate('/admin')}>
+        Go Admin
+      </button>
     </div>
   );
 };
@@ -646,6 +651,704 @@ describe('AuthContext', () => {
         });
         expect(screen.getByTestId('location-session-expired')).toHaveTextContent('TRUE');
         expect(screen.getByTestId('location-from')).toHaveTextContent('NONE');
+      } finally {
+        apiClient.defaults.adapter = originalAdapter;
+      }
+    });
+  });
+
+  describe('Sliding session warning & activity renewal (CWB-102)', () => {
+    it('shows warning dialog 5 minutes before expiry and extends session on click (fake timers)', async () => {
+      vi.useFakeTimers();
+      const nowSec = Math.floor(Date.now() / 1000);
+      const initialToken = createMockJwt({
+        sub: 'reception-1',
+        role: 'ADMIN',
+        iat: nowSec,
+        exp: nowSec + 3600,
+        sa: nowSec,
+        mse: nowSec + 43200,
+      });
+      const renewedToken = createMockJwt({
+        sub: 'reception-1',
+        role: 'ADMIN',
+        iat: nowSec + 3300,
+        exp: nowSec + 6900,
+        sa: nowSec,
+        mse: nowSec + 43200,
+      });
+
+      localStorage.setItem(TOKEN_STORAGE_KEY, initialToken);
+      let extendCalls = 0;
+      const originalAdapter = apiClient.defaults.adapter;
+      apiClient.defaults.adapter = async (config) => {
+        if (config.url === '/me') {
+          return {
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            config,
+            data: {
+              success: true,
+              message: 'OK',
+              data: {
+                id: 'reception-1',
+                email: 'admin@example.com',
+                fullName: 'Lễ tân',
+                phoneNumber: null,
+                role: 'ADMIN',
+                emailVerifiedAt: '2026-10-25T00:00:00.000Z',
+              },
+            },
+          };
+        }
+        if (config.url === '/auth/extend-session') {
+          extendCalls += 1;
+          return {
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            config,
+            data: {
+              success: true,
+              message: 'OK',
+              data: {
+                accessToken: renewedToken,
+                tokenType: 'Bearer',
+                expiresIn: 3600,
+              },
+            },
+          };
+        }
+        throw new Error(`Unexpected request: ${config.url}`);
+      };
+
+      try {
+        renderAuthContext('/admin/bookings');
+
+        // Flush initial /me promise without advancing past warning threshold
+        await act(async () => {
+          await Promise.resolve();
+        });
+
+        // 54 minutes elapsed (6 minutes remaining): dialog must not be visible yet
+        act(() => {
+          vi.advanceTimersByTime(54 * 60 * 1000);
+        });
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+        // Advance 1 more minute (5 minutes remaining): warning dialog opens
+        act(() => {
+          vi.advanceTimersByTime(60 * 1000);
+        });
+        expect(
+          screen.getByRole('dialog', { name: /Phiên đăng nhập sắp hết hạn/i }),
+        ).toBeInTheDocument();
+        expect(screen.getByTestId('session-extend-btn')).toBeInTheDocument();
+
+        await act(async () => {
+          const extendBtn = screen.getByTestId('session-extend-btn');
+          fireEvent.pointerDown(extendBtn);
+          extendBtn.click();
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+
+        expect(extendCalls).toBe(1);
+        expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBe(renewedToken);
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      } finally {
+        apiClient.defaults.adapter = originalAdapter;
+      }
+    });
+
+    it('shows session-extend-error on pointerdown+click when extend-session returns 500, and does not silent-extend on dismiss or Escape', async () => {
+      vi.useFakeTimers();
+      const nowSec = Math.floor(Date.now() / 1000);
+      const token = createMockJwt({
+        sub: 'reception-err',
+        role: 'ADMIN',
+        iat: nowSec,
+        exp: nowSec + 3600,
+        sa: nowSec,
+        mse: nowSec + 43200,
+      });
+      localStorage.setItem(TOKEN_STORAGE_KEY, token);
+
+      let extendCalls = 0;
+      const originalAdapter = apiClient.defaults.adapter;
+      apiClient.defaults.adapter = async (config) => {
+        if (config.url === '/me') {
+          return {
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            config,
+            data: {
+              success: true,
+              message: 'OK',
+              data: {
+                id: 'reception-err',
+                email: 'err@example.com',
+                fullName: 'Lễ tân lỗi',
+                phoneNumber: null,
+                role: 'ADMIN',
+                emailVerifiedAt: '2026-10-25T00:00:00.000Z',
+              },
+            },
+          };
+        }
+        if (config.url === '/auth/extend-session') {
+          extendCalls += 1;
+          throw {
+            isAxiosError: true,
+            config,
+            response: {
+              status: 500,
+              data: { success: false, code: 'INTERNAL_ERROR', message: 'Lỗi máy chủ' },
+            },
+          };
+        }
+        throw new Error(`Unexpected request: ${config.url}`);
+      };
+
+      try {
+        renderAuthContext('/admin/bookings');
+        await act(async () => {
+          await Promise.resolve();
+        });
+
+        act(() => {
+          vi.advanceTimersByTime(55 * 60 * 1000);
+        });
+        expect(screen.getByTestId('session-expiry-dialog')).toBeInTheDocument();
+
+        // Pointerdown + click on "Tiếp tục phiên" must show error (not swallowed as silent activity)
+        await act(async () => {
+          const extendBtn = screen.getByTestId('session-extend-btn');
+          fireEvent.pointerDown(extendBtn);
+          extendBtn.click();
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+        expect(extendCalls).toBe(1);
+        expect(screen.getByTestId('session-extend-error')).toHaveTextContent('Lỗi máy chủ');
+
+        // Pointerdown + click on "Để sau" must not trigger silent extend
+        await act(async () => {
+          const dismissBtn = screen.getByTestId('session-dismiss-btn');
+          fireEvent.pointerDown(dismissBtn);
+          dismissBtn.click();
+          await Promise.resolve();
+        });
+        expect(extendCalls).toBe(1);
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+        // Subsequent keydown / Escape after dismissal must also not trigger silent extend
+        act(() => {
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        });
+        expect(extendCalls).toBe(1);
+      } finally {
+        apiClient.defaults.adapter = originalAdapter;
+      }
+    });
+
+    it('keeps valid token and switches to max-lifetime dialog on 401 SESSION_MAX_LIFETIME_EXCEEDED', async () => {
+      vi.useFakeTimers();
+      const nowSec = Math.floor(Date.now() / 1000);
+      const token = createMockJwt({
+        sub: 'cust-cap',
+        role: 'CUSTOMER',
+        iat: nowSec,
+        exp: nowSec + 3600,
+        sa: nowSec,
+        mse: nowSec + 43200,
+      });
+      localStorage.setItem(TOKEN_STORAGE_KEY, token);
+
+      const originalAdapter = apiClient.defaults.adapter;
+      apiClient.defaults.adapter = async (config) => {
+        if (config.url === '/me') {
+          return {
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            config,
+            data: {
+              success: true,
+              message: 'OK',
+              data: {
+                id: 'cust-cap',
+                email: 'cap@example.com',
+                fullName: 'Cap User',
+                phoneNumber: null,
+                role: 'CUSTOMER',
+                emailVerifiedAt: '2026-10-25T00:00:00.000Z',
+              },
+            },
+          };
+        }
+        if (config.url === '/auth/extend-session') {
+          return Promise.reject({
+            isAxiosError: true,
+            config,
+            response: {
+              status: 401,
+              data: {
+                success: false,
+                code: 'SESSION_MAX_LIFETIME_EXCEEDED',
+                message: 'Phiên làm việc đã đạt thời gian tối đa.',
+              },
+            },
+          });
+        }
+        throw new Error(`Unexpected request: ${config.url}`);
+      };
+
+      try {
+        renderAuthContext('/bookings');
+        await act(async () => {
+          await Promise.resolve();
+        });
+
+        act(() => {
+          vi.advanceTimersByTime(55 * 60 * 1000);
+        });
+        expect(screen.getByTestId('session-extend-btn')).toBeInTheDocument();
+
+        await act(async () => {
+          screen.getByTestId('session-extend-btn').click();
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+
+        expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBe(token);
+        expect(screen.getByTestId('current-path')).toHaveTextContent('/bookings');
+        expect(
+          screen.getByRole('dialog', { name: /Phiên làm việc sắp đạt giới hạn tối đa/i }),
+        ).toBeInTheDocument();
+        expect(screen.queryByTestId('session-extend-btn')).not.toBeInTheDocument();
+      } finally {
+        apiClient.defaults.adapter = originalAdapter;
+      }
+    });
+
+    it('silently clears local session on /rooms when silent extend-session receives 401 UNAUTHORIZED', async () => {
+      vi.useFakeTimers();
+      const nowSec = Math.floor(Date.now() / 1000);
+      const token = createMockJwt({
+        sub: 'cust-public',
+        role: 'CUSTOMER',
+        iat: nowSec,
+        exp: nowSec + 3600,
+        sa: nowSec,
+        mse: nowSec + 43200,
+      });
+      localStorage.setItem(TOKEN_STORAGE_KEY, token);
+
+      const originalAdapter = apiClient.defaults.adapter;
+      apiClient.defaults.adapter = async (config) => {
+        if (config.url === '/me') {
+          return {
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            config,
+            data: {
+              success: true,
+              message: 'OK',
+              data: {
+                id: 'cust-public',
+                email: 'public@example.com',
+                fullName: 'Public User',
+                phoneNumber: null,
+                role: 'CUSTOMER',
+                emailVerifiedAt: '2026-10-25T00:00:00.000Z',
+              },
+            },
+          };
+        }
+        if (config.url === '/auth/extend-session') {
+          return Promise.reject({
+            isAxiosError: true,
+            config,
+            response: {
+              status: 401,
+              data: { success: false, code: 'UNAUTHORIZED', message: 'Token hết hạn' },
+            },
+          });
+        }
+        throw new Error(`Unexpected request: ${config.url}`);
+      };
+
+      try {
+        renderAuthContext('/rooms');
+        await act(async () => {
+          await Promise.resolve();
+        });
+
+        await act(async () => {
+          vi.advanceTimersByTime(50 * 60 * 1000);
+          window.dispatchEvent(new Event('keydown'));
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+
+        expect(screen.getByTestId('current-path')).toHaveTextContent('/rooms');
+        expect(screen.getByTestId('auth-status')).toHaveTextContent('UNAUTHENTICATED');
+        expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBeNull();
+      } finally {
+        apiClient.defaults.adapter = originalAdapter;
+      }
+    });
+
+    it('preserves principal profile on cross-tab StorageEvent renewal without refetching GET /me', async () => {
+      const nowSec = Math.floor(Date.now() / 1000);
+      const initialToken = createMockJwt({
+        sub: 'tab-user',
+        role: 'ADMIN',
+        iat: nowSec,
+        exp: nowSec + 3600,
+      });
+      const renewedToken = createMockJwt({
+        sub: 'tab-user',
+        role: 'ADMIN',
+        iat: nowSec + 2800,
+        exp: nowSec + 6400,
+      });
+      localStorage.setItem(TOKEN_STORAGE_KEY, initialToken);
+
+      let meCalls = 0;
+      const originalAdapter = apiClient.defaults.adapter;
+      apiClient.defaults.adapter = async (config) => {
+        if (config.url === '/me') {
+          meCalls += 1;
+          return {
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            config,
+            data: {
+              success: true,
+              message: 'OK',
+              data: {
+                id: 'tab-user',
+                email: 'tab@example.com',
+                fullName: 'Nhân viên Tab A',
+                phoneNumber: null,
+                role: 'ADMIN',
+                emailVerifiedAt: '2026-10-25T00:00:00.000Z',
+              },
+            },
+          };
+        }
+        throw new Error(`Unexpected request: ${config.url}`);
+      };
+
+      try {
+        renderAuthContext('/admin');
+        await waitFor(() => {
+          expect(screen.getByTestId('principal-fullname')).toHaveTextContent('Nhân viên Tab A');
+        });
+        expect(meCalls).toBe(1);
+
+        act(() => {
+          localStorage.setItem(TOKEN_STORAGE_KEY, renewedToken);
+          window.dispatchEvent(
+            new StorageEvent('storage', {
+              key: TOKEN_STORAGE_KEY,
+              oldValue: initialToken,
+              newValue: renewedToken,
+            }),
+          );
+        });
+
+        expect(screen.getByTestId('token-value')).toHaveTextContent(renewedToken);
+        expect(screen.getByTestId('principal-fullname')).toHaveTextContent('Nhân viên Tab A');
+        expect(meCalls).toBe(1);
+      } finally {
+        apiClient.defaults.adapter = originalAdapter;
+      }
+    });
+
+    it('opens warning dialog when navigating from /verify-email to /admin inside final 5 minutes', async () => {
+      vi.useFakeTimers();
+      const nowSec = Math.floor(Date.now() / 1000);
+      const token = createMockJwt({
+        sub: 'admin-nav',
+        role: 'ADMIN',
+        iat: nowSec,
+        exp: nowSec + 3600,
+        sa: nowSec,
+        mse: nowSec + 43200,
+      });
+      localStorage.setItem(TOKEN_STORAGE_KEY, token);
+
+      const originalAdapter = apiClient.defaults.adapter;
+      apiClient.defaults.adapter = async (config) => {
+        if (config.url === '/me') {
+          return {
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            config,
+            data: {
+              success: true,
+              message: 'OK',
+              data: {
+                id: 'admin-nav',
+                email: 'nav@example.com',
+                fullName: 'Admin Nav',
+                phoneNumber: null,
+                role: 'ADMIN',
+                emailVerifiedAt: '2026-10-25T00:00:00.000Z',
+              },
+            },
+          };
+        }
+        throw new Error(`Unexpected request: ${config.url}`);
+      };
+
+      try {
+        renderAuthContext('/verify-email');
+        await act(async () => {
+          await Promise.resolve();
+        });
+
+        act(() => {
+          vi.advanceTimersByTime(56 * 60 * 1000);
+        });
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+        act(() => {
+          screen.getByRole('button', { name: 'Go Admin' }).click();
+        });
+        expect(screen.getByTestId('current-path')).toHaveTextContent('/admin');
+        expect(
+          screen.getByRole('dialog', { name: /Phiên đăng nhập sắp hết hạn/i }),
+        ).toBeInTheDocument();
+      } finally {
+        apiClient.defaults.adapter = originalAdapter;
+      }
+    });
+
+    it('silently extends session on user activity inside the 15-minute renewal window', async () => {
+      vi.useFakeTimers();
+      const nowSec = Math.floor(Date.now() / 1000);
+      const initialToken = createMockJwt({
+        sub: 'reception-2',
+        role: 'ADMIN',
+        iat: nowSec,
+        exp: nowSec + 3600,
+        sa: nowSec,
+        mse: nowSec + 43200,
+      });
+      const renewedToken = createMockJwt({
+        sub: 'reception-2',
+        role: 'ADMIN',
+        iat: nowSec + 2800,
+        exp: nowSec + 6400,
+        sa: nowSec,
+        mse: nowSec + 43200,
+      });
+
+      localStorage.setItem(TOKEN_STORAGE_KEY, initialToken);
+      let extendCalls = 0;
+      const originalAdapter = apiClient.defaults.adapter;
+      apiClient.defaults.adapter = async (config) => {
+        if (config.url === '/me') {
+          return {
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            config,
+            data: {
+              success: true,
+              message: 'OK',
+              data: {
+                id: 'reception-2',
+                email: 'admin2@example.com',
+                fullName: 'Lễ tân 2',
+                phoneNumber: null,
+                role: 'ADMIN',
+                emailVerifiedAt: '2026-10-25T00:00:00.000Z',
+              },
+            },
+          };
+        }
+        if (config.url === '/auth/extend-session') {
+          extendCalls += 1;
+          return {
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            config,
+            data: {
+              success: true,
+              message: 'OK',
+              data: {
+                accessToken: renewedToken,
+                tokenType: 'Bearer',
+                expiresIn: 3600,
+              },
+            },
+          };
+        }
+        throw new Error(`Unexpected request: ${config.url}`);
+      };
+
+      try {
+        renderAuthContext('/admin/bookings');
+        await act(async () => {
+          await Promise.resolve();
+        });
+
+        // Early activity (30m remaining): should NOT extend yet
+        act(() => {
+          vi.advanceTimersByTime(30 * 60 * 1000);
+          window.dispatchEvent(new Event('keydown'));
+        });
+        expect(extendCalls).toBe(0);
+
+        // Activity inside 15-minute window (10m remaining): silently extends
+        await act(async () => {
+          vi.advanceTimersByTime(20 * 60 * 1000);
+          window.dispatchEvent(new Event('keydown'));
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+
+        expect(extendCalls).toBe(1);
+        expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBe(renewedToken);
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      } finally {
+        apiClient.defaults.adapter = originalAdapter;
+      }
+    });
+
+    it('shows max-lifetime mode without extend button when mse equals exp and preserves state.from on /rooms/:id expiry and relogin', async () => {
+      vi.useFakeTimers();
+      const nowSec = Math.floor(Date.now() / 1000);
+      const maxCappedToken = createMockJwt({
+        sub: 'cust-room',
+        role: 'CUSTOMER',
+        iat: nowSec,
+        exp: nowSec + 3600,
+        sa: nowSec - 39600,
+        mse: nowSec + 3600,
+      });
+      localStorage.setItem(TOKEN_STORAGE_KEY, maxCappedToken);
+
+      const originalAdapter = apiClient.defaults.adapter;
+      apiClient.defaults.adapter = async (config) => {
+        if (config.url === '/me') {
+          return {
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            config,
+            data: {
+              success: true,
+              message: 'OK',
+              data: {
+                id: 'cust-room',
+                email: 'room@example.com',
+                fullName: 'Room Customer',
+                phoneNumber: null,
+                role: 'CUSTOMER',
+                emailVerifiedAt: '2026-10-25T00:00:00.000Z',
+              },
+            },
+          };
+        }
+        throw new Error(`Unexpected request: ${config.url}`);
+      };
+
+      try {
+        renderAuthContext('/rooms/room-1?date=2026-11-29');
+        await act(async () => {
+          await Promise.resolve();
+        });
+
+        act(() => {
+          vi.advanceTimersByTime(55 * 60 * 1000);
+        });
+
+        expect(
+          screen.getByRole('dialog', { name: /Phiên làm việc sắp đạt giới hạn tối đa/i }),
+        ).toBeInTheDocument();
+        expect(screen.queryByTestId('session-extend-btn')).not.toBeInTheDocument();
+        expect(screen.getByTestId('session-max-ack-btn')).toBeInTheDocument();
+
+        // Advance past final 5 minutes: /rooms/:id redirects to /login with state.from
+        act(() => {
+          vi.advanceTimersByTime(5 * 60 * 1000 + 1000);
+        });
+
+        expect(screen.getByTestId('current-path')).toHaveTextContent('/login');
+        expect(screen.getByTestId('location-session-expired')).toHaveTextContent('TRUE');
+        expect(screen.getByTestId('location-from')).toHaveTextContent(
+          '/rooms/room-1?date=2026-11-29',
+        );
+      } finally {
+        apiClient.defaults.adapter = originalAdapter;
+      }
+    });
+
+    it('preserves state.from when clicking "Đăng nhập lại ngay" in max-lifetime mode', async () => {
+      vi.useFakeTimers();
+      const nowSec = Math.floor(Date.now() / 1000);
+      const maxCappedToken = createMockJwt({
+        sub: 'cust-relogin',
+        role: 'CUSTOMER',
+        iat: nowSec,
+        exp: nowSec + 3600,
+        sa: nowSec - 39600,
+        mse: nowSec + 3600,
+      });
+      localStorage.setItem(TOKEN_STORAGE_KEY, maxCappedToken);
+
+      const originalAdapter = apiClient.defaults.adapter;
+      apiClient.defaults.adapter = async (config) => {
+        if (config.url === '/me') {
+          return {
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            config,
+            data: {
+              success: true,
+              message: 'OK',
+              data: {
+                id: 'cust-relogin',
+                email: 'relogin@example.com',
+                fullName: 'Relogin Customer',
+                phoneNumber: null,
+                role: 'CUSTOMER',
+                emailVerifiedAt: '2026-10-25T00:00:00.000Z',
+              },
+            },
+          };
+        }
+        throw new Error(`Unexpected request: ${config.url}`);
+      };
+
+      try {
+        renderAuthContext('/rooms/room-2?date=2026-11-30');
+        await act(async () => {
+          await Promise.resolve();
+        });
+        act(() => {
+          vi.advanceTimersByTime(55 * 60 * 1000);
+        });
+        act(() => {
+          screen.getByTestId('session-relogin-btn').click();
+        });
+        expect(screen.getByTestId('current-path')).toHaveTextContent('/login');
+        expect(screen.getByTestId('location-from')).toHaveTextContent(
+          '/rooms/room-2?date=2026-11-30',
+        );
       } finally {
         apiClient.defaults.adapter = originalAdapter;
       }
