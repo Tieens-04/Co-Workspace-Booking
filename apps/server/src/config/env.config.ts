@@ -22,15 +22,28 @@ if (!Number.isInteger(saltRounds) || saltRounds < 10 || saltRounds > 14) {
   throw new Error('BCRYPT_SALT_ROUNDS must be an integer between 10 and 14.');
 }
 
-// Require explicit units to avoid JWT libraries interpreting bare strings as milliseconds.
-const jwtLifetime = process.env.JWT_EXPIRES_IN ?? '1h';
-const lifetimeMatch = /^(\d+)(s|m|h|d)$/.exec(jwtLifetime);
 const unitSeconds: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86400 };
-const jwtExpiresInSeconds = lifetimeMatch
-  ? Number(lifetimeMatch[1]) * unitSeconds[lifetimeMatch[2]]
-  : NaN;
-if (!Number.isSafeInteger(jwtExpiresInSeconds) || jwtExpiresInSeconds <= 0) {
-  throw new Error('JWT_EXPIRES_IN must be a positive integer duration with s, m, h or d units.');
+
+// Require explicit units to avoid JWT libraries interpreting bare strings as milliseconds.
+function parseDurationSeconds(raw: string, envName: string): number {
+  const match = /^(\d+)(s|m|h|d)$/.exec(raw);
+  const seconds = match ? Number(match[1]) * unitSeconds[match[2]] : NaN;
+  if (!Number.isSafeInteger(seconds) || seconds <= 0) {
+    throw new Error(`${envName} must be a positive integer duration with s, m, h or d units.`);
+  }
+  return seconds;
+}
+
+const jwtExpiresInSeconds = parseDurationSeconds(
+  process.env.JWT_EXPIRES_IN ?? '1h',
+  'JWT_EXPIRES_IN',
+);
+const sessionMaxLifetimeSeconds = parseDurationSeconds(
+  process.env.SESSION_MAX_LIFETIME ?? '12h',
+  'SESSION_MAX_LIFETIME',
+);
+if (sessionMaxLifetimeSeconds < jwtExpiresInSeconds) {
+  throw new Error('SESSION_MAX_LIFETIME must be greater than or equal to JWT_EXPIRES_IN.');
 }
 
 // Must stay below the orchestrator stop grace period (docker compose stop_grace_period: 30s).
@@ -100,6 +113,7 @@ export const ENV = {
   CLIENT_URL: process.env.CLIENT_URL || 'http://localhost:5173',
   JWT_SECRET: jwtSecret,
   JWT_EXPIRES_IN_SECONDS: jwtExpiresInSeconds,
+  SESSION_MAX_LIFETIME_SECONDS: sessionMaxLifetimeSeconds,
   BCRYPT_SALT_ROUNDS: saltRounds,
   SHUTDOWN_TIMEOUT_MS: shutdownTimeoutMs,
   BOOKING_MAX_ADVANCE_DAYS: bookingMaxAdvanceDays,

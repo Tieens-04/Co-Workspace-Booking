@@ -236,4 +236,55 @@ describe('apiClient interceptors', () => {
     expect(getStoredToken()).toBe(newToken);
     expect(unauthorizedCallback).not.toHaveBeenCalled();
   });
+
+  it('does NOT clear token or trigger callback on 401 SESSION_MAX_LIFETIME_EXCEEDED', async () => {
+    setStoredToken('still-valid-token');
+    const unauthorizedCallback = vi.fn();
+    setUnauthorizedHandler(unauthorizedCallback);
+
+    apiClient.defaults.adapter = async (config) => {
+      return Promise.reject({
+        response: {
+          status: 401,
+          statusText: 'Unauthorized',
+          headers: {},
+          data: { success: false, code: 'SESSION_MAX_LIFETIME_EXCEEDED' },
+        },
+        config,
+      });
+    };
+
+    await expect(apiClient.post('/auth/extend-session', {})).rejects.toBeDefined();
+
+    expect(getStoredToken()).toBe('still-valid-token');
+    expect(unauthorizedCallback).not.toHaveBeenCalled();
+  });
+
+  it('marks 401 from silent extend-session with isSilentExtend=true', async () => {
+    setStoredToken('revoked-token');
+    const unauthorizedCallback = vi.fn();
+    setUnauthorizedHandler(unauthorizedCallback);
+
+    apiClient.defaults.adapter = async (config) => {
+      return Promise.reject({
+        response: {
+          status: 401,
+          statusText: 'Unauthorized',
+          headers: {},
+          data: { success: false, code: 'UNAUTHORIZED' },
+        },
+        config,
+      });
+    };
+
+    await expect(
+      apiClient.post('/auth/extend-session', {}, { silentExtend: true }),
+    ).rejects.toBeDefined();
+
+    expect(getStoredToken()).toBeNull();
+    expect(unauthorizedCallback).toHaveBeenCalledWith('sessionExpired', {
+      isMeRequest: false,
+      isSilentExtend: true,
+    });
+  });
 });

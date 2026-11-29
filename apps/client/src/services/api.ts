@@ -1,6 +1,12 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { getStoredToken, removeStoredToken } from '../utils/token';
 
+declare module 'axios' {
+  export interface AxiosRequestConfig {
+    silentExtend?: boolean;
+  }
+}
+
 const apiBaseUrl = import.meta.env.VITE_API_URL
   ? `${import.meta.env.VITE_API_URL.replace(/\/+$/, '')}/api/v1`
   : '/api/v1';
@@ -54,6 +60,7 @@ function isMeGetRequest(config?: InternalAxiosRequestConfig): boolean {
 
 export interface UnauthorizedContext {
   isMeRequest: boolean;
+  isSilentExtend?: boolean;
 }
 
 type UnauthorizedCallback = (reason: 'sessionExpired', context: UnauthorizedContext) => void;
@@ -82,6 +89,11 @@ apiClient.interceptors.response.use(
   (response) => response,
   (error: AxiosError) => {
     if (error.response?.status === 401) {
+      const errorCode = (error.response.data as { code?: unknown } | undefined)?.code;
+      if (errorCode === 'SESSION_MAX_LIFETIME_EXCEEDED') {
+        return Promise.reject(error);
+      }
+
       // 401 from public auth endpoints keeps form/token flow intact, do not treat as session expired
       if (!isPublicUnauthenticatedUrl(error.config?.url)) {
         const rawAuthHeader =
@@ -102,6 +114,7 @@ apiClient.interceptors.response.use(
           if (unauthorizedCallback) {
             unauthorizedCallback('sessionExpired', {
               isMeRequest: isMeGetRequest(error.config),
+              ...(error.config?.silentExtend ? { isSilentExtend: true } : {}),
             });
           }
         }

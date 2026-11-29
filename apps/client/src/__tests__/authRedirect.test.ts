@@ -2,9 +2,11 @@ import { describe, it, expect } from 'vitest';
 import {
   formatReturnTo,
   getLoginRedirectFrom,
+  isAuthFlowPathname,
   isLoginPathname,
   isProtectedPathname,
   resolvePostLoginRedirect,
+  shouldRedirectOnTimerExpiry,
 } from '../utils/authRedirect';
 
 const VALID_UUID = '11111111-1111-4111-8111-111111111111';
@@ -189,5 +191,39 @@ describe('authRedirect utilities (CWB-119)', () => {
         '/admin/bookings?page=2',
       );
     });
+  });
+
+  describe('isAuthFlowPathname & shouldRedirectOnTimerExpiry (CWB-102)', () => {
+    it.each([
+      '/login',
+      '/Login/',
+      '/register',
+      '/forgot-password',
+      '/reset-password',
+      '/verify-email',
+    ])('identifies auth flow path %s', (pathname) => {
+      expect(isAuthFlowPathname(pathname)).toBe(true);
+    });
+
+    it.each(['/', '/rooms', '/rooms/room-1', '/bookings', '/admin'])(
+      'returns false for non-auth path %s',
+      (pathname) => {
+        expect(isAuthFlowPathname(pathname)).toBe(false);
+      },
+    );
+
+    it.each(['/admin/bookings', '/bookings', '/account', '/rooms/room-1', '/rooms/abc_123/'])(
+      'redirects on timer expiry for %s',
+      (pathname) => {
+        expect(shouldRedirectOnTimerExpiry(pathname)).toBe(true);
+      },
+    );
+
+    it.each(['/', '/rooms', '/terms', '/login', '/reset-password'])(
+      'clears silently on timer expiry for %s',
+      (pathname) => {
+        expect(shouldRedirectOnTimerExpiry(pathname)).toBe(false);
+      },
+    );
   });
 });

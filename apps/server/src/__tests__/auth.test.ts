@@ -1,15 +1,21 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { PassThrough } from 'node:stream';
 import request from 'supertest';
 import express from 'express';
 import { Prisma, Role, User } from '@prisma/client';
 import app from '../app.js';
+import authRouter from '../routes/auth.route.js';
+import { AuthService } from '../services/auth.service.js';
 import { userRepository } from '../repositories/user.repository.js';
 import { hashPassword, comparePassword } from '../utils/password.util.js';
 import { generateToken, verifyToken } from '../utils/jwt.util.js';
 import { ENV } from '../config/env.config.js';
 import { errorHandler } from '../middlewares/error.middleware.js';
+import { createRequestLogger } from '../middlewares/request-log.middleware.js';
 import { ipKeyGenerator } from 'express-rate-limit';
 import {
+  extendSessionIpRateLimiter,
+  extendSessionUserRateLimiter,
   loginEmailRateLimiter,
   loginIpRateLimiter,
   loginRateLimiter,
@@ -66,9 +72,13 @@ beforeEach(async () => {
     await registerRateLimiter.resetKey(ipKey);
     await loginIpRateLimiter.resetKey(ipKey);
     await loginRateLimiter.resetKey(`${ipKey}:${registration.email}`);
+    await extendSessionIpRateLimiter.resetKey(ipKey);
   }
   await loginEmailRateLimiter.resetKey(registration.email);
+  await extendSessionUserRateLimiter.resetKey('user:user-id');
   vi.spyOn(userRepository, 'findByEmail').mockResolvedValue(null);
+  vi.spyOn(userRepository, 'findSessionState').mockResolvedValue(null);
+  vi.spyOn(userRepository, 'findById').mockResolvedValue(null);
   vi.spyOn(userRepository, 'create').mockImplementation(async (data) => ({
     ...fixture(data.passwordHash),
     ...data,
@@ -78,6 +88,7 @@ beforeEach(async () => {
 afterEach(() => {
   vi.restoreAllMocks();
   ENV.JWT_EXPIRES_IN_SECONDS = 3600;
+  ENV.SESSION_MAX_LIFETIME_SECONDS = 43200;
 });
 
 describe('Register/Login HTTP regressions (mocked repository, real bcrypt/JWT)', () => {
@@ -119,9 +130,10 @@ describe('Register/Login HTTP regressions (mocked repository, real bcrypt/JWT)',
       expect(claims.sub).toBe('user-id');
       expect(claims.role).toBe(role);
       expect(claims.exp! - claims.iat!).toBe(res.body.data.expiresIn);
-      // CWB-77: the token carries the account's current token version and nothing else new.
+      // CWB-77 + CWB-102: token carries token version and signed sliding-session bounds (sa, mse).
       expect(claims.tv).toBe(3);
-      expect(Object.keys(claims).sort()).toEqual(['exp', 'iat', 'role', 'sub', 'tv']);
+      expect(claims.mse! - claims.sa!).toBe(ENV.SESSION_MAX_LIFETIME_SECONDS);
+      expect(Object.keys(claims).sort()).toEqual(['exp', 'iat', 'mse', 'role', 'sa', 'sub', 'tv']);
       expect(res.body.data.user.passwordHash).toBeUndefined();
     },
   );
@@ -298,5 +310,305 @@ describe('Register/Login HTTP regressions (mocked repository, real bcrypt/JWT)',
     const parts = token.split('.');
     parts[1] = Buffer.from(JSON.stringify({ sub: 'id', role: 'ADMIN' })).toString('base64url');
     expect(() => verifyToken(parts.join('.'))).toThrow();
+  });
+});
+
+describe('POST /api/v1/auth/extend-session (CWB-102 unit)', () => {
+  it('renews a valid session keeping sa/mse and capping expiresIn at remaining max lifetime', async () => {
+    const activeUser = fixture('unused', Role.ADMIN);
+    vi.mocked(userRepository.findSessionState).mockResolvedValue({
+      tokenVersion: activeUser.tokenVersion,
+      lockedAt: null,
+      deletedAt: null,
+    });
+    vi.mocked(userRepository.findById).mockResolvedValue(activeUser);
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const sa = nowSec - 42000;
+    const mse = nowSec + 1200; // only 20 minutes left before 12h cap
+    const token = generateToken(
+      { sub: activeUser.id, role: activeUser.role, tv: activeUser.tokenVersion, sa, mse },
+      { expiresIn: 300 },
+    );
+
+    const res = await request(app)
+      .post('/api/v1/auth/extend-session')
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.tokenType).toBe('Bearer');
+    expect(res.body.data.expiresIn).toBeGreaterThanOrEqual(1198);
+    expect(res.body.data.expiresIn).toBeLessThanOrEqual(1200);
+    const renewed = verifyToken(res.body.data.accessToken);
+    expect(renewed.sub).toBe(activeUser.id);
+    expect(renewed.role).toBe(Role.ADMIN);
+    expect(renewed.tv).toBe(activeUser.tokenVersion);
+    expect(renewed.sa).toBe(sa);
+    expect(renewed.mse).toBe(mse);
+  });
+
+  it('rejects extra request body fields with 400 VALIDATION_ERROR', async () => {
+    const activeUser = fixture('unused');
+    vi.mocked(userRepository.findSessionState).mockResolvedValue({
+      tokenVersion: activeUser.tokenVersion,
+      lockedAt: null,
+      deletedAt: null,
+    });
+    const token = generateToken({
+      sub: activeUser.id,
+      role: activeUser.role,
+      tv: activeUser.tokenVersion,
+    });
+
+    const res = await request(app)
+      .post('/api/v1/auth/extend-session')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ role: 'ADMIN' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('rejects requests once the max session lifetime has been reached with 401 SESSION_MAX_LIFETIME_EXCEEDED', async () => {
+    const activeUser = fixture('unused');
+    vi.mocked(userRepository.findSessionState).mockResolvedValue({
+      tokenVersion: activeUser.tokenVersion,
+      lockedAt: null,
+      deletedAt: null,
+    });
+    vi.mocked(userRepository.findById).mockResolvedValue(activeUser);
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const token = generateToken(
+      {
+        sub: activeUser.id,
+        role: activeUser.role,
+        tv: activeUser.tokenVersion,
+        sa: nowSec - 50000,
+        mse: nowSec,
+      },
+      { expiresIn: 300 },
+    );
+
+    const res = await request(app)
+      .post('/api/v1/auth/extend-session')
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+
+    expect(res.status).toBe(401);
+    expect(res.body.code).toBe('SESSION_MAX_LIFETIME_EXCEEDED');
+    expect(res.body.data).toBeUndefined();
+  });
+
+  it('rejects revoked, locked, or deleted accounts with 401 UNAUTHORIZED', async () => {
+    const activeUser = fixture('unused');
+    const token = generateToken({
+      sub: activeUser.id,
+      role: activeUser.role,
+      tv: activeUser.tokenVersion,
+    });
+
+    vi.mocked(userRepository.findSessionState).mockResolvedValue({
+      tokenVersion: activeUser.tokenVersion + 1,
+      lockedAt: null,
+      deletedAt: null,
+    });
+    const revokedRes = await request(app)
+      .post('/api/v1/auth/extend-session')
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+    expect(revokedRes.status).toBe(401);
+    expect(revokedRes.body.code).toBe('UNAUTHORIZED');
+
+    // Race between verifyToken and service lookup: user becomes locked before extendSession loads user
+    vi.mocked(userRepository.findSessionState).mockResolvedValue({
+      tokenVersion: activeUser.tokenVersion,
+      lockedAt: null,
+      deletedAt: null,
+    });
+    vi.mocked(userRepository.findById).mockResolvedValue({
+      ...activeUser,
+      lockedAt: new Date(),
+    });
+    const lockedRes = await request(app)
+      .post('/api/v1/auth/extend-session')
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+    expect(lockedRes.status).toBe(401);
+    expect(lockedRes.body.code).toBe('UNAUTHORIZED');
+
+    // Race between verifyToken and service lookup: user is deleted before extendSession loads user
+    vi.mocked(userRepository.findById).mockResolvedValue({
+      ...activeUser,
+      deletedAt: new Date(),
+    });
+    const deletedRes = await request(app)
+      .post('/api/v1/auth/extend-session')
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+    expect(deletedRes.status).toBe(401);
+    expect(deletedRes.body.code).toBe('UNAUTHORIZED');
+  });
+
+  it('falls back to iat as session start for legacy tokens lacking sa/mse claims', async () => {
+    const activeUser = fixture('unused');
+    vi.mocked(userRepository.findSessionState).mockResolvedValue({
+      tokenVersion: activeUser.tokenVersion,
+      lockedAt: null,
+      deletedAt: null,
+    });
+    vi.mocked(userRepository.findById).mockResolvedValue(activeUser);
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const legacyIat = nowSec - 42000; // 1200s remaining out of 12h (43200s)
+    const legacyToken = generateToken(
+      { sub: activeUser.id, role: activeUser.role, tv: activeUser.tokenVersion, iat: legacyIat },
+      { expiresIn: 42600 },
+    );
+
+    const res = await request(app)
+      .post('/api/v1/auth/extend-session')
+      .set('Authorization', `Bearer ${legacyToken}`)
+      .send({});
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.expiresIn).toBeGreaterThanOrEqual(1198);
+    expect(res.body.data.expiresIn).toBeLessThanOrEqual(1200);
+    const renewed = verifyToken(res.body.data.accessToken);
+    expect(renewed.sa).toBe(legacyIat);
+    expect(renewed.mse).toBe(legacyIat + ENV.SESSION_MAX_LIFETIME_SECONDS);
+  });
+
+  it('keeps JWT iat aligned to single request clock so exp never exceeds mse', async () => {
+    const activeUser = fixture('unused');
+    vi.mocked(userRepository.findById).mockResolvedValue(activeUser);
+
+    const service = new AuthService(userRepository);
+    const now = new Date('2026-11-29T10:00:00.900Z');
+    const nowSec = Math.floor(now.getTime() / 1000);
+    const sa = nowSec - 42000;
+    const mse = nowSec + 600;
+
+    const result = await service.extendSession(
+      { sub: activeUser.id, role: activeUser.role },
+      { tv: activeUser.tokenVersion, sa, mse, iat: nowSec - 1800 },
+      now,
+    );
+
+    const decoded = verifyToken(result.accessToken);
+    expect(decoded.iat).toBe(nowSec);
+    expect(decoded.exp).toBeLessThanOrEqual(mse);
+    expect(decoded.exp).toBe(mse);
+  });
+
+  it('rate-limits invalid extend-session attempts per IP while ignoring 2xx and per-user 429s', async () => {
+    const activeUser = fixture('unused');
+    const secondUser = { ...fixture('unused'), id: 'user-second' };
+    const tokenA = generateToken({
+      sub: activeUser.id,
+      role: activeUser.role,
+      tv: activeUser.tokenVersion,
+    });
+    const tokenB = generateToken({
+      sub: secondUser.id,
+      role: secondUser.role,
+      tv: secondUser.tokenVersion,
+    });
+
+    vi.mocked(userRepository.findSessionState).mockImplementation(async (id) => ({
+      tokenVersion: id === secondUser.id ? secondUser.tokenVersion : activeUser.tokenVersion,
+      lockedAt: null,
+      deletedAt: null,
+    }));
+    vi.mocked(userRepository.findById).mockImplementation(async (id) =>
+      id === secondUser.id ? secondUser : activeUser,
+    );
+
+    try {
+      // User A hits per-user 15/15m limit; user B from same IP must not be blocked by IP limiter
+      for (let i = 0; i < 15; i += 1) {
+        const okRes = await request(app)
+          .post('/api/v1/auth/extend-session')
+          .set('Authorization', `Bearer ${tokenA}`)
+          .send({});
+        expect(okRes.status).toBe(200);
+      }
+      for (let i = 0; i < 10; i += 1) {
+        const user429 = await request(app)
+          .post('/api/v1/auth/extend-session')
+          .set('Authorization', `Bearer ${tokenA}`)
+          .send({});
+        expect(user429.status).toBe(429);
+      }
+      const userBOk = await request(app)
+        .post('/api/v1/auth/extend-session')
+        .set('Authorization', `Bearer ${tokenB}`)
+        .send({});
+      expect(userBOk.status).toBe(200);
+
+      // 20 invalid-token 401 attempts exhaust IP bucket -> 21st returns 429
+      for (let i = 0; i < 20; i += 1) {
+        const invalidRes = await request(app)
+          .post('/api/v1/auth/extend-session')
+          .set('Authorization', 'Bearer invalid.jwt.token')
+          .send({});
+        expect(invalidRes.status).toBe(401);
+      }
+      const ipBlocked = await request(app)
+        .post('/api/v1/auth/extend-session')
+        .set('Authorization', `Bearer ${tokenB}`)
+        .send({});
+      expect(ipBlocked.status).toBe(429);
+      expect(ipBlocked.body.code).toBe('TOO_MANY_REQUESTS');
+    } finally {
+      await extendSessionUserRateLimiter.resetKey(`user:${activeUser.id}`);
+      await extendSessionUserRateLimiter.resetKey(`user:${secondUser.id}`);
+      for (const address of ['127.0.0.1', '::ffff:127.0.0.1', '::1']) {
+        await extendSessionIpRateLimiter.resetKey(ipKeyGenerator(address, 56));
+      }
+    }
+  });
+
+  it('never logs Bearer tokens or renewed access tokens on POST /api/v1/auth/extend-session', async () => {
+    const activeUser = fixture('unused');
+    vi.mocked(userRepository.findSessionState).mockResolvedValue({
+      tokenVersion: activeUser.tokenVersion,
+      lockedAt: null,
+      deletedAt: null,
+    });
+    vi.mocked(userRepository.findById).mockResolvedValue(activeUser);
+
+    const token = generateToken({
+      sub: activeUser.id,
+      role: activeUser.role,
+      tv: activeUser.tokenVersion,
+    });
+
+    const stream = new PassThrough();
+    const lines: string[] = [];
+    stream.on('data', (chunk: Buffer) => {
+      lines.push(...chunk.toString('utf8').split('\n').filter(Boolean));
+    });
+    const loggedApp = express();
+    loggedApp.use(express.json());
+    const logger = createRequestLogger('production', stream);
+    if (logger) loggedApp.use(logger);
+    loggedApp.use('/api/v1/auth', authRouter);
+    loggedApp.use(errorHandler);
+
+    const res = await request(loggedApp)
+      .post('/api/v1/auth/extend-session')
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(res.status).toBe(200);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('/api/v1/auth/extend-session');
+    expect(lines[0]).not.toContain(token);
+    expect(lines[0]).not.toContain(res.body.data.accessToken);
+    expect(lines[0]).not.toContain('Bearer');
   });
 });

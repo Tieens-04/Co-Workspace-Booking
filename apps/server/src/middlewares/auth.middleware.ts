@@ -46,8 +46,22 @@ export const verifyToken = async (req: Request, _res: Response, next: NextFuncti
     // Tokens issued before CWB-77 carry no `tv`; they match the default version 0 until revoked.
     const tokenVersion = payload.tv === undefined ? 0 : payload.tv;
     const isValidTv = Number.isSafeInteger(tokenVersion) && tokenVersion >= 0;
+    const isValidSa =
+      payload.sa === undefined || (Number.isSafeInteger(payload.sa) && payload.sa > 0);
+    const isValidMse =
+      payload.mse === undefined || (Number.isSafeInteger(payload.mse) && payload.mse > 0);
+    const isValidBounds =
+      payload.sa === undefined || payload.mse === undefined || payload.mse >= payload.sa;
 
-    if (!isValidSub || !isValidRole || !isValidExp || !isValidTv) {
+    if (
+      !isValidSub ||
+      !isValidRole ||
+      !isValidExp ||
+      !isValidTv ||
+      !isValidSa ||
+      !isValidMse ||
+      !isValidBounds
+    ) {
       return next(new AppError('UNAUTHORIZED', 'Token không hợp lệ hoặc đã hết hạn', 401));
     }
 
@@ -60,6 +74,12 @@ export const verifyToken = async (req: Request, _res: Response, next: NextFuncti
     req.user = {
       sub: payload.sub,
       role: payload.role as Role,
+    };
+    req.sessionClaims = {
+      tv: tokenVersion,
+      sa: payload.sa,
+      mse: payload.mse,
+      iat: payload.iat,
     };
 
     return next();
