@@ -1,12 +1,15 @@
 import { RoomAvailabilitySlot } from './room';
 
-export type DashboardPeriodType = 'day' | 'week';
+export const DASHBOARD_PERIODS = ['day', 'week', 'month', 'custom'] as const;
+export type DashboardPeriodType = (typeof DASHBOARD_PERIODS)[number];
 
 export interface DashboardKpiPeriodInfo {
   type: DashboardPeriodType;
   date: string;
   startDate: string;
   endDate: string;
+  rangeStartDate?: string;
+  rangeEndDate?: string;
 }
 
 export interface DashboardStatusBreakdown {
@@ -58,4 +61,59 @@ export interface DashboardScheduleData {
   /** Counts over all rooms, independent of the page (CWB-57). */
   summary: { totalRooms: number; availableRooms: number; maintenanceRooms: number };
   pagination: { page: number; limit: number; total: number; totalPages: number };
+}
+
+export interface DashboardTrendsSummary {
+  totalBookings: number;
+  actualRevenue: string;
+  potentialRevenue: string;
+  unpaidRevenue: string;
+  occupancyRate: number;
+  totalRoomMinutes: number;
+  bookedMinutes: number;
+  confirmed: number;
+  completed: number;
+  cancelled: number;
+  noShow: number;
+  cancelRate: number;
+  noShowRate: number;
+}
+
+export interface DashboardDailyTrendPoint {
+  date: string;
+  actualRevenue: string;
+  bookings: number;
+  occupancyRate: number;
+  bookedMinutes: number;
+  totalRoomMinutes: number;
+  cancelled: number;
+  noShow: number;
+}
+
+export interface DashboardRoomBreakdownItem {
+  roomId: string;
+  roomName: string;
+  status: 'AVAILABLE' | 'MAINTENANCE' | 'ARCHIVED';
+  bookings: number;
+  actualRevenue: string;
+  occupancyRate: number;
+  bookedMinutes: number;
+  totalRoomMinutes: number;
+  cancelled: number;
+  noShow: number;
+}
+
+export interface DashboardPeakHours {
+  days: number[];
+  slots: string[];
+  matrix: number[][];
+  maxCount: number;
+}
+
+export interface DashboardTrendsData {
+  period: DashboardKpiPeriodInfo;
+  summary: DashboardTrendsSummary;
+  dailySeries: DashboardDailyTrendPoint[];
+  roomBreakdown: DashboardRoomBreakdownItem[];
+  peakHours: DashboardPeakHours;
 }
