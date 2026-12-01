@@ -1,5 +1,5 @@
 import { AppError } from './error.util.js';
-import { getVietnamTodayString } from './dashboard-date.util.js';
+import { countInclusiveDays, getVietnamTodayString } from './dashboard-date.util.js';
 
 /** Window used when the caller sends no period (CWB-57). */
 export const DEFAULT_REVENUE_PERIOD_DAYS = 90;
@@ -12,8 +12,7 @@ const shiftDays = (date: string, days: number) =>
   new Date(toUtc(date) + days * DAY_MS).toISOString().slice(0, 10);
 
 /** Inclusive number of calendar days between two YYYY-MM-DD strings. */
-export const inclusiveDays = (start: string, end: string) =>
-  Math.round((toUtc(end) - toUtc(start)) / DAY_MS) + 1;
+export const inclusiveDays = countInclusiveDays;
 
 /**
  * Resolves the Vietnam-date period for GET /admin/revenue so a request never scans the whole

@@ -2,6 +2,7 @@ import { apiClient } from './api';
 import {
   DashboardKpiData,
   DashboardScheduleData,
+  DashboardTrendsData,
   DashboardPeriodType,
 } from '../types/admin-dashboard';
 
@@ -9,6 +10,12 @@ export interface AdminDashboardKpiApiResponse {
   success: boolean;
   message: string;
   data: DashboardKpiData;
+}
+
+export interface AdminDashboardTrendsApiResponse {
+  success: boolean;
+  message: string;
+  data: DashboardTrendsData;
 }
 
 export interface AdminDashboardScheduleApiResponse {
@@ -20,7 +27,11 @@ export interface AdminDashboardScheduleApiResponse {
 export interface GetDashboardKpiParams {
   date?: string;
   period?: DashboardPeriodType;
+  startDate?: string;
+  endDate?: string;
 }
+
+export type GetDashboardTrendsParams = GetDashboardKpiParams;
 
 export interface GetDashboardScheduleParams {
   date?: string;
@@ -37,6 +48,20 @@ export const adminDashboardApi = {
       params,
       signal,
     });
+    return response.data;
+  },
+
+  getDashboardTrends: async (
+    params?: GetDashboardTrendsParams,
+    signal?: AbortSignal,
+  ): Promise<AdminDashboardTrendsApiResponse> => {
+    const response = await apiClient.get<AdminDashboardTrendsApiResponse>(
+      '/admin/dashboard/trends',
+      {
+        params,
+        signal,
+      },
+    );
     return response.data;
   },
 

@@ -154,6 +154,29 @@ async function main() {
       });
       return 0;
     });
+    const { listVietnamDates } = await import('../src/utils/dashboard-date.util.js');
+    const trendStartStr = '2026-01-01';
+    const trendEndStr = '2026-04-02'; // 92 days inclusive
+    const trendStart = new Date(`${trendStartStr}T00:00:00.000+07:00`);
+    const trendEnd = new Date(new Date(`${trendEndStr}T00:00:00.000+07:00`).getTime() + 86_400_000);
+    const trendDates = listVietnamDates(trendStartStr, trendEndStr);
+    const trendOccupyingCount = await db.booking.count({
+      where: {
+        startTime: { lt: trendEnd },
+        endTime: { gt: trendStart },
+        status: { in: [BookingStatus.CONFIRMED, BookingStatus.COMPLETED] },
+      },
+    });
+    let trendAggRows = 0;
+    await measure('Repository getTrendsData (92-day period, CWB-103)', async () => {
+      const res = await dashboard.getTrendsData({
+        startDate: trendStart,
+        endDate: trendEnd,
+        dates: trendDates,
+      });
+      trendAggRows = res.dailySeries.length + res.roomBreakdown.length;
+      return trendAggRows + trendOccupyingCount;
+    });
 
     // CWB-57: lazy no-show evaluation with a real backlog, global vs scoped to the 90-day period.
     // Seeded CONFIRMED rows have tracking off; turn it on (tagged) so they become candidates and
@@ -223,10 +246,15 @@ async function main() {
     console.log(
       `\nSQL queries per call: previous=${previousQueries} (returns ${total} rows), groupBy=${queries.length} (returns at most 8 rows)`,
     );
+    console.log(
+      `CWB-103 getTrendsData rows returned to Node: aggregateRows=${trendAggRows} (dailySeries + roomBreakdown) + occupyingBookingsRows=${trendOccupyingCount} = ${trendAggRows + trendOccupyingCount}`,
+    );
 
     // Literals below are timestamps computed by this script, never request input.
     const sqlFrom = periodFrom.toISOString().slice(0, 23).replace('T', ' ');
     const sqlTo = periodTo.toISOString().slice(0, 23).replace('T', ' ');
+    const trendSqlFrom = trendStart.toISOString().slice(0, 23).replace('T', ' ');
+    const trendSqlTo = trendEnd.toISOString().slice(0, 23).replace('T', ' ');
     for (const [label, sql] of [
       ['previous', 'SELECT status, payment_status, total_amount FROM bookings'],
       [
@@ -240,6 +268,18 @@ async function main() {
       [
         'no-show candidates, scoped (CWB-57)',
         `SELECT id FROM bookings WHERE status = 'CONFIRMED' AND checked_in_at IS NULL AND attendance_tracking_enabled = 1 AND end_time <= NOW(3) AND end_time > '${sqlFrom}' AND start_time < '${sqlTo}' ORDER BY id LIMIT 100`,
+      ],
+      [
+        'trends daily aggregate, 92-day period (CWB-103)',
+        `SELECT DATE_FORMAT(DATE_ADD(start_time, INTERVAL 7 HOUR), '%Y-%m-%d') AS day, status, payment_status, COUNT(*), COALESCE(SUM(total_amount), 0), COALESCE(SUM(refunded_amount), 0) FROM bookings WHERE start_time >= '${trendSqlFrom}' AND start_time < '${trendSqlTo}' GROUP BY day, status, payment_status`,
+      ],
+      [
+        'trends room aggregate, 92-day period (CWB-103)',
+        `SELECT room_id, status, payment_status, COUNT(*), COALESCE(SUM(total_amount), 0), COALESCE(SUM(refunded_amount), 0) FROM bookings WHERE start_time >= '${trendSqlFrom}' AND start_time < '${trendSqlTo}' GROUP BY room_id, status, payment_status`,
+      ],
+      [
+        'trends occupyingBookings, 92-day period (CWB-103)',
+        `SELECT room_id, status, start_time, end_time FROM bookings WHERE start_time < '${trendSqlTo}' AND end_time > '${trendSqlFrom}' AND status IN ('CONFIRMED', 'COMPLETED')`,
       ],
     ] as const) {
       // Static SQL with no user input; EXPLAIN only reads the plan.

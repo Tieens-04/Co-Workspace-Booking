@@ -800,19 +800,25 @@ Booking đã hủy không đóng góp thời gian sử dụng phòng dù đã PA
 sau hủy vẫn đóng góp `100.00` vào actual và potential, `0.00` vào unpaid.
 Booking PAID đã hủy trong lịch sử cũng được tính lại khi đọc báo cáo; không cần migration.
 
-Bộ lọc kỳ giữ nguyên: Revenue API chọn theo ngày bắt đầu booking (và roomId nếu có),
-KPI chọn booking giao với kỳ ngày/tuần. Tổng tiền đầy đủ của booking được chọn được tính;
-không phân bổ tiền theo phần thời gian giao và không chuyển sang báo cáo theo ngày thu tiền.
-Do đó chỉ so sánh tổng hai API khi chúng chọn cùng tập booking.
+Bộ lọc kỳ thống nhất cho `/admin/dashboard/kpi`, `/admin/dashboard/trends`, `/admin/revenue` và `revenue.csv`: đều lọc và gom doanh thu/số đơn theo `startTime` trong `[startDate, endDate)` (giờ Việt Nam, kỳ tối đa 92 ngày cho dashboard), tính `NO_SHOW`/`CANCELLED` đã thanh toán và trừ `refundedAmount`. Riêng `occupancyRate` trên dashboard vẫn tính theo khoảng giao với `AVAILABLE` room-time (CWB-42).
+
+- **Báo cáo xu hướng Dashboard (CWB-103)**: `GET /api/v1/admin/dashboard/kpi` và `GET /api/v1/admin/dashboard/trends` (chỉ ADMIN; thiếu token `401`, CUSTOMER `403`):
+  - Query hợp lệ: `period = day | week | month | custom` (mặc định `day`), `date` (`YYYY-MM-DD`, dùng cho `day`/`week`/`month`), `startDate` & `endDate` (`YYYY-MM-DD`, bắt buộc khi `period=custom` và cấm truyền ở các kỳ khác; `startDate <= endDate`; tối đa **92 ngày** inclusive, vượt quá trả `400 VALIDATION_ERROR`).
+  - `GET /admin/dashboard/trends` aggregate trực tiếp trong MySQL bằng `$queryRaw` parameterized với `DATE_ADD(start_time, INTERVAL 7 HOUR)` trong snapshot `RepeatableRead` sau `evaluateNoShowBookings` theo phạm vi kỳ, trả về:
+    - `summary`: `totalBookings`, `actualRevenue`, `potentialRevenue`, `unpaidRevenue`, `occupancyRate`, `totalRoomMinutes`, `bookedMinutes`, `confirmed`, `completed`, `cancelled`, `noShow`, `cancelRate`, `noShowRate` (`cancelled/noShow` trên `totalBookings`, làm tròn 1 chữ số thập phân).
+    - `dailySeries`: đủ các ngày trong kỳ (điền 0 cho ngày trống), gồm `actualRevenue`, `bookings`, `occupancyRate`, `bookedMinutes`, `totalRoomMinutes`, `cancelled`, `noShow`.
+    - `roomBreakdown`: toàn bộ phòng `AVAILABLE`/`MAINTENANCE` (kể cả 0 đơn) và phòng `ARCHIVED` có booking hoặc `AVAILABLE` room-time trong kỳ.
+    - `peakHours`: ma trận `7 thứ (1=Thứ 2..7=CN) × 30 khung 30 phút (07:00–22:00 VN)`, đếm số lượt đặt `CONFIRMED` + `COMPLETED` chiếm từng khung.
+  - Giao diện `/admin/dashboard` đồng bộ `period`, `date`, `startDate`, `endDate` lên URL query params, hiển thị 2 biểu đồ SVG 0-dep (Cột doanh thu ngày & Đường lấp đầy %) kèm bảng `sr-only` và nút bật/tắt bảng số liệu, bảng phân tích phòng có sort & badge trạng thái (card trên mobile), heatmap giờ cao điểm và giữ Time-grid 1 ngày ở bên dưới.
 
 ```bash
-npm run test --workspace=apps/server -- src/__tests__/booking-revenue.test.ts src/__tests__/revenue.repository.test.ts
-npm run test:integration --workspace=apps/server -- src/__tests__/revenue-cancellation.integration.test.ts
+npm run test --workspace=apps/server -- src/__tests__/booking-revenue.test.ts src/__tests__/revenue.repository.test.ts src/__tests__/admin-dashboard.test.ts
+npm run test:integration --workspace=apps/server -- src/__tests__/revenue-cancellation.integration.test.ts src/__tests__/admin-dashboard.integration.test.ts
 ```
 
 #### Tỷ lệ sử dụng phòng theo thời gian (CWB-42)
 
-`GET /api/v1/admin/dashboard/kpi` giữ nguyên response và kỳ ngày/tuần theo Asia/Ho_Chi_Minh.
+`GET /api/v1/admin/dashboard/kpi` hỗ trợ `period = day | week | month | custom` (tối đa 92 ngày) theo Asia/Ho_Chi_Minh.
 `totalRoomMinutes` là tổng thời gian trạng thái `AVAILABLE` của từng phòng giao với kỳ báo cáo,
 không sớm hơn `createdAt`. Giữ cơ sở thời gian toàn ngày 24 giờ của dashboard hiện có;
 đây không phải tỷ lệ trên giờ mở cửa. Phòng mới chỉ đóng góp từ lúc được tạo.

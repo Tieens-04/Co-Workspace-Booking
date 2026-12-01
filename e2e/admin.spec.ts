@@ -506,3 +506,51 @@ test('admin filters bookings by room, paymentStatus, date range, partial 4-char 
   await page.setViewportSize({ width: 375, height: 812 });
   await noOverflow(page);
 });
+
+test('admin dashboard trends supports month/custom periods, URL sync, table toggle, sort, and mobile no-overflow (CWB-103)', async ({
+  page,
+  scenario,
+}) => {
+  await scenario.booking({
+    status: 'COMPLETED',
+    paymentStatus: 'PAID',
+    paymentMethod: 'CASH',
+    paidAt: new Date(),
+  });
+
+  await login(page, scenario.admin);
+  await page.goto('/admin/dashboard');
+
+  await expect(page.getByTestId('dashboard-trends-section')).toBeVisible();
+  await expect(page.getByTestId('revenue-bar-chart')).toBeVisible();
+  await expect(page.getByTestId('occupancy-line-chart')).toBeVisible();
+  await expect(page.getByTestId('peak-hours-heatmap')).toBeVisible();
+
+  await page.getByTestId('filter-period-month-btn').click();
+  await expect(page).toHaveURL(/period=month/);
+  await expect(page.getByTestId('kpi-card-bookings')).toContainText('ĐẶT PHÒNG TRONG THÁNG');
+
+  await page.reload();
+  await expect(page).toHaveURL(/period=month/);
+  await expect(page.getByTestId('kpi-card-bookings')).toContainText('ĐẶT PHÒNG TRONG THÁNG');
+  await expect(page.getByTestId('dashboard-trends-section')).toBeVisible();
+  await expect(page.getByTestId('dashboard-schedule-skeleton')).toBeHidden();
+
+  await page.getByTestId('trends-table-toggle-btn').click();
+  await expect(page.getByTestId('trends-daily-table')).toBeVisible();
+
+  await page.getByTestId('room-breakdown-sort-occupancy').click();
+  const isMobileViewport = (page.viewportSize()?.width ?? 1280) < 768;
+  await expect(
+    page.getByTestId(isMobileViewport ? 'room-breakdown-mobile-list' : 'room-breakdown-table'),
+  ).toBeVisible();
+
+  await page.getByTestId('filter-period-custom-btn').click();
+  await expect(page.getByTestId('dashboard-start-date-picker')).toBeVisible();
+  await expect(page.getByTestId('dashboard-end-date-picker')).toBeVisible();
+
+  await noOverflow(page);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(page.getByTestId('room-breakdown-mobile-list')).toBeVisible();
+  await noOverflow(page);
+});

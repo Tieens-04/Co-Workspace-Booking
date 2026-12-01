@@ -39,6 +39,7 @@ import { adminReportController } from '../controllers/admin-report.controller.js
 import {
   getDashboardKpiQuerySchema,
   getDashboardScheduleQuerySchema,
+  getDashboardTrendsQuerySchema,
 } from '../validators/admin-dashboard.validator.js';
 import { adminAuditController } from '../controllers/admin-audit.controller.js';
 import { getAuditEventsQuerySchema } from '../validators/admin-audit.validator.js';
@@ -156,6 +157,11 @@ router.get(
   '/dashboard/kpi',
   validateQuery(getDashboardKpiQuerySchema),
   adminDashboardController.getKpi,
+);
+router.get(
+  '/dashboard/trends',
+  validateQuery(getDashboardTrendsQuerySchema),
+  adminDashboardController.getTrends,
 );
 router.get(
   '/dashboard/schedule',
