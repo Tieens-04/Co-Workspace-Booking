@@ -7,9 +7,16 @@ import {
   DashboardKpiResponseDto,
   DashboardScheduleFilter,
   DashboardScheduleResponseDto,
+  DashboardTrendsFilter,
+  DashboardTrendsResponseDto,
 } from '../types/admin-dashboard.type.js';
 import { getDayBounds } from '../utils/room-availability.util.js';
-import { getVietnamTodayString, getWeekBounds } from '../utils/dashboard-date.util.js';
+import {
+  getVietnamTodayString,
+  listVietnamDates,
+  resolveDashboardRange,
+} from '../utils/dashboard-date.util.js';
+import { toOccupancyRate } from '../utils/dashboard-occupancy.util.js';
 
 export class AdminDashboardService {
   constructor(private readonly repo: AdminDashboardRepositoryContract = defaultRepo) {}
@@ -19,48 +26,32 @@ export class AdminDashboardService {
     now: Date = new Date(),
   ): Promise<DashboardKpiResponseDto> {
     const todayStr = getVietnamTodayString(now);
-    const dateStr = filter.date || todayStr;
-    const periodType = filter.period || 'day';
-
     const { dayStart: todayStart, dayEnd: todayEnd } = getDayBounds(todayStr);
-
-    let startDate: Date;
-    let endDate: Date;
-
-    if (periodType === 'week') {
-      const { weekStart, weekEnd } = getWeekBounds(dateStr);
-      startDate = weekStart;
-      endDate = weekEnd;
-    } else {
-      const { dayStart, dayEnd } = getDayBounds(dateStr);
-      startDate = dayStart;
-      endDate = dayEnd;
-    }
+    const range = resolveDashboardRange(filter, now);
 
     // CWB-57: evaluate only the windows this KPI reads (the period and today), not the table.
-    await this.repo.evaluateNoShowBookings(now, { from: startDate, to: endDate });
-    if (todayStart < startDate || todayEnd > endDate) {
+    await this.repo.evaluateNoShowBookings(now, { from: range.startDate, to: range.endDate });
+    if (todayStart < range.startDate || todayEnd > range.endDate) {
       await this.repo.evaluateNoShowBookings(now, { from: todayStart, to: todayEnd });
     }
 
     const raw = await this.repo.getKpiData({
-      startDate,
-      endDate,
+      startDate: range.startDate,
+      endDate: range.endDate,
       todayStart,
       todayEnd,
     });
 
-    const occupancyRate =
-      raw.totalPeriodRoomMinutes > 0
-        ? Number(((raw.bookedMinutes / raw.totalPeriodRoomMinutes) * 100).toFixed(1))
-        : 0;
+    const occupancyRate = toOccupancyRate(raw.bookedMinutes, raw.totalPeriodRoomMinutes);
 
     return {
       period: {
-        type: periodType,
-        date: dateStr,
-        startDate: startDate.toISOString(),
-        endDate: endDate.toISOString(),
+        type: range.periodType,
+        date: range.anchorDateStr,
+        startDate: range.startDate.toISOString(),
+        endDate: range.endDate.toISOString(),
+        rangeStartDate: range.startDateStr,
+        rangeEndDate: range.endDateStr,
       },
       todayBookingsCount: raw.todayBookingsCount,
       periodBookingsCount: raw.periodBookingsCount,
@@ -73,6 +64,33 @@ export class AdminDashboardService {
       statusBreakdown: raw.statusBreakdown,
       paidBookingsCount: raw.paidBookingsCount,
       unpaidBookingsCount: raw.unpaidBookingsCount,
+    };
+  }
+
+  async getDashboardTrends(
+    filter: DashboardTrendsFilter,
+    now: Date = new Date(),
+  ): Promise<DashboardTrendsResponseDto> {
+    const range = resolveDashboardRange(filter, now);
+    await this.repo.evaluateNoShowBookings(now, { from: range.startDate, to: range.endDate });
+
+    const dates = listVietnamDates(range.startDateStr, range.endDateStr);
+    const raw = await this.repo.getTrendsData({
+      startDate: range.startDate,
+      endDate: range.endDate,
+      dates,
+    });
+
+    return {
+      period: {
+        type: range.periodType,
+        date: range.anchorDateStr,
+        startDate: range.startDate.toISOString(),
+        endDate: range.endDate.toISOString(),
+        rangeStartDate: range.startDateStr,
+        rangeEndDate: range.endDateStr,
+      },
+      ...raw,
     };
   }
 
