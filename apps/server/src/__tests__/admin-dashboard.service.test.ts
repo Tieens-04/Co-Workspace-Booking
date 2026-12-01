@@ -9,6 +9,7 @@ describe('AdminDashboardService (Business Logic & Calculations)', () => {
     mockRepo = {
       evaluateNoShowBookings: vi.fn().mockResolvedValue(0),
       getKpiData: vi.fn(),
+      getTrendsData: vi.fn(),
       getScheduleData: vi.fn(),
     };
   });

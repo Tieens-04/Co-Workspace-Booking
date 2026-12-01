@@ -4,7 +4,17 @@ import { Role, BookingStatus, RoomStatus } from '@prisma/client';
 import app from '../app.js';
 import { generateToken } from '../utils/jwt.util.js';
 import { adminDashboardService } from '../services/admin-dashboard.service.js';
-import { calculateDashboardOccupancy } from '../utils/dashboard-occupancy.util.js';
+import {
+  buildPeakHoursMatrix,
+  calculateDashboardOccupancy,
+  calculateTrendsOccupancy,
+} from '../utils/dashboard-occupancy.util.js';
+import {
+  countInclusiveDays,
+  getMonthBounds,
+  listVietnamDates,
+  resolveDashboardRange,
+} from '../utils/dashboard-date.util.js';
 
 // Prevent real DB access during unit tests
 vi.mock('../utils/prisma.util.js', () => ({ default: {}, prisma: {} }));
@@ -274,6 +284,236 @@ describe('Admin Dashboard KPI & Schedule API Unit Tests', () => {
 
       expect(result.totalPeriodRoomMinutes).toBe(360);
       expect(result.bookedMinutes).toBe(120);
+    });
+  });
+
+  describe('Trends Endpoint, Validation & Helpers (CWB-103)', () => {
+    it('returns 401/403 for /dashboard/trends without admin token', async () => {
+      const unauth = await request(app).get('/api/v1/admin/dashboard/trends');
+      expect(unauth.status).toBe(401);
+
+      const forbidden = await request(app)
+        .get('/api/v1/admin/dashboard/trends')
+        .set('Authorization', `Bearer ${customerToken}`);
+      expect(forbidden.status).toBe(403);
+    });
+
+    it.each([
+      'period=custom&startDate=2026-10-01',
+      'period=custom&endDate=2026-10-10',
+      'period=custom&startDate=2026-10-15&endDate=2026-10-10',
+      'period=custom&startDate=2026-01-01&endDate=2026-04-03',
+      'period=custom&startDate=2026-02-29&endDate=2026-03-01',
+      'period=custom&startDate=2026-04-01&endDate=2026-04-31',
+      'period=month&startDate=2026-10-01',
+      'period=month&foo=bar',
+    ])('rejects invalid range (%s) with 400 on both /trends and /kpi', async (query) => {
+      const [trendsRes, kpiRes] = await Promise.all([
+        request(app)
+          .get(`/api/v1/admin/dashboard/trends?${query}`)
+          .set('Authorization', `Bearer ${adminToken}`),
+        request(app)
+          .get(`/api/v1/admin/dashboard/kpi?${query}`)
+          .set('Authorization', `Bearer ${adminToken}`),
+      ]);
+
+      expect(trendsRes.status).toBe(400);
+      expect(trendsRes.body.code).toBe('VALIDATION_ERROR');
+      expect(kpiRes.status).toBe(400);
+      expect(kpiRes.body.code).toBe('VALIDATION_ERROR');
+    });
+
+    it('accepts inclusive 92-day custom range and month period on /trends and /kpi', async () => {
+      const mockTrendPayload = {
+        period: {
+          type: 'custom' as const,
+          date: '2026-04-02',
+          startDate: '2025-12-31T17:00:00.000Z',
+          endDate: '2026-04-02T17:00:00.000Z',
+          rangeStartDate: '2026-01-01',
+          rangeEndDate: '2026-04-02',
+        },
+        summary: {
+          totalBookings: 0,
+          actualRevenue: '0.00',
+          potentialRevenue: '0.00',
+          unpaidRevenue: '0.00',
+          occupancyRate: 0,
+          totalRoomMinutes: 0,
+          bookedMinutes: 0,
+          confirmed: 0,
+          completed: 0,
+          cancelled: 0,
+          noShow: 0,
+          cancelRate: 0,
+          noShowRate: 0,
+        },
+        dailySeries: [],
+        roomBreakdown: [],
+        peakHours: { days: [1, 2, 3, 4, 5, 6, 7], slots: [], matrix: [], maxCount: 0 },
+      };
+      const mockKpiPayload = {
+        period: mockTrendPayload.period,
+        todayBookingsCount: 0,
+        periodBookingsCount: 0,
+        occupancyRate: 0,
+        totalRoomMinutes: 0,
+        bookedMinutes: 0,
+        actualRevenue: '0.00',
+        potentialRevenue: '0.00',
+        unpaidRevenue: '0.00',
+        statusBreakdown: { confirmed: 0, completed: 0, cancelled: 0, noShow: 0 },
+        paidBookingsCount: 0,
+        unpaidBookingsCount: 0,
+      };
+      const trendsSpy = vi
+        .spyOn(adminDashboardService, 'getDashboardTrends')
+        .mockResolvedValue(mockTrendPayload);
+      const kpiSpy = vi
+        .spyOn(adminDashboardService, 'getDashboardKpi')
+        .mockResolvedValue(mockKpiPayload);
+
+      const [tCustom, tMonth, kMonth, kCustom] = await Promise.all([
+        request(app)
+          .get(
+            '/api/v1/admin/dashboard/trends?period=custom&startDate=2026-01-01&endDate=2026-04-02',
+          )
+          .set('Authorization', `Bearer ${adminToken}`),
+        request(app)
+          .get('/api/v1/admin/dashboard/trends?period=month&date=2026-10-14')
+          .set('Authorization', `Bearer ${adminToken}`),
+        request(app)
+          .get('/api/v1/admin/dashboard/kpi?period=month&date=2026-10-14')
+          .set('Authorization', `Bearer ${adminToken}`),
+        request(app)
+          .get('/api/v1/admin/dashboard/kpi?period=custom&startDate=2026-01-01&endDate=2026-04-02')
+          .set('Authorization', `Bearer ${adminToken}`),
+      ]);
+
+      expect(tCustom.status).toBe(200);
+      expect(tMonth.status).toBe(200);
+      expect(kMonth.status).toBe(200);
+      expect(kCustom.status).toBe(200);
+      expect(trendsSpy).toHaveBeenCalledWith({
+        period: 'custom',
+        startDate: '2026-01-01',
+        endDate: '2026-04-02',
+      });
+      expect(trendsSpy).toHaveBeenCalledWith({ period: 'month', date: '2026-10-14' });
+      expect(kpiSpy).toHaveBeenCalledWith({ period: 'month', date: '2026-10-14' });
+      expect(kpiSpy).toHaveBeenCalledWith({
+        period: 'custom',
+        startDate: '2026-01-01',
+        endDate: '2026-04-02',
+      });
+    });
+
+    it('computes month bounds, inclusive day counts, and date lists in Vietnam timezone', () => {
+      const febLeap = getMonthBounds('2024-02-15');
+      expect(febLeap.startDateStr).toBe('2024-02-01');
+      expect(febLeap.endDateStr).toBe('2024-02-29');
+      expect(febLeap.monthStart.toISOString()).toBe('2024-01-31T17:00:00.000Z');
+      expect(febLeap.monthEnd.toISOString()).toBe('2024-02-29T17:00:00.000Z');
+      expect(countInclusiveDays('2026-01-01', '2026-04-02')).toBe(92);
+      expect(listVietnamDates('2026-02-27', '2026-03-01')).toEqual([
+        '2026-02-27',
+        '2026-02-28',
+        '2026-03-01',
+      ]);
+
+      const resolved = resolveDashboardRange(
+        { period: 'month', date: '2026-10-14' },
+        new Date('2026-10-14T02:00:00.000Z'),
+      );
+      expect(resolved.startDateStr).toBe('2026-10-01');
+      expect(resolved.endDateStr).toBe('2026-10-31');
+    });
+
+    it('computes daily/room occupancy in single pass and 7x30 peak hours matrix with Sunday and out-of-hours bounds', () => {
+      const start = new Date('2026-10-11T17:00:00.000Z'); // 2026-10-12 00:00 VN (Monday)
+      const end = new Date('2026-10-18T17:00:00.000Z'); // 2026-10-19 00:00 VN (7 days Mon..Sun)
+      const room = {
+        id: 'room-a',
+        createdAt: start,
+        statusHistory: [{ status: RoomStatus.AVAILABLE, effectiveAt: start }],
+      };
+      const bookings = [
+        {
+          roomId: 'room-a',
+          status: BookingStatus.CONFIRMED,
+          // Mon 08:00 - 09:00 VN (slots 08:00 and 08:30 -> indices 2, 3)
+          startTime: new Date('2026-10-12T01:00:00.000Z'),
+          endTime: new Date('2026-10-12T02:00:00.000Z'),
+        },
+        {
+          roomId: 'room-a',
+          status: BookingStatus.COMPLETED,
+          // Mon 09:00 - 10:00 VN (boundary touching: slots 09:00 and 09:30 -> indices 4, 5)
+          startTime: new Date('2026-10-12T02:00:00.000Z'),
+          endTime: new Date('2026-10-12T03:00:00.000Z'),
+        },
+        {
+          roomId: 'room-a',
+          status: BookingStatus.CONFIRMED,
+          // Sun (2026-10-18) 06:00 - 07:30 VN (06:00, 06:30 excluded; 07:00 -> index 0 on isoDay=7)
+          startTime: new Date('2026-10-17T23:00:00.000Z'),
+          endTime: new Date('2026-10-18T00:30:00.000Z'),
+        },
+        {
+          roomId: 'room-a',
+          status: BookingStatus.COMPLETED,
+          // Sun (2026-10-18) 21:30 - 23:00 VN (21:30 -> index 29 on isoDay=7; 22:00+ excluded)
+          startTime: new Date('2026-10-18T14:30:00.000Z'),
+          endTime: new Date('2026-10-18T16:00:00.000Z'),
+        },
+        {
+          roomId: 'room-a',
+          status: BookingStatus.CANCELLED,
+          startTime: new Date('2026-10-12T01:00:00.000Z'),
+          endTime: new Date('2026-10-12T02:00:00.000Z'),
+        },
+      ];
+
+      const trendsOcc = calculateTrendsOccupancy([room], bookings, start, end, [
+        '2026-10-12',
+        '2026-10-13',
+        '2026-10-14',
+        '2026-10-15',
+        '2026-10-16',
+        '2026-10-17',
+        '2026-10-18',
+      ]);
+      expect(trendsOcc.overall).toEqual({ bookedMinutes: 300, totalRoomMinutes: 7 * 1440 });
+      expect(trendsOcc.byDay.get('2026-10-12')).toEqual({
+        bookedMinutes: 120,
+        totalRoomMinutes: 1440,
+      });
+      expect(trendsOcc.byDay.get('2026-10-13')).toEqual({
+        bookedMinutes: 0,
+        totalRoomMinutes: 1440,
+      });
+      expect(trendsOcc.byDay.get('2026-10-18')).toEqual({
+        bookedMinutes: 180,
+        totalRoomMinutes: 1440,
+      });
+      expect(trendsOcc.byRoom.get('room-a')).toEqual({
+        bookedMinutes: 300,
+        totalRoomMinutes: 7 * 1440,
+      });
+
+      const peak = buildPeakHoursMatrix(bookings, start, end);
+      expect(peak.slots).toHaveLength(30);
+      expect(peak.slots[0]).toBe('07:00');
+      expect(peak.slots[29]).toBe('21:30');
+      expect(peak.matrix[0][2]).toBe(1);
+      expect(peak.matrix[0][3]).toBe(1);
+      expect(peak.matrix[0][4]).toBe(1);
+      expect(peak.matrix[0][5]).toBe(1);
+      expect(peak.matrix[0][6]).toBe(0);
+      expect(peak.matrix[6][0]).toBe(1);
+      expect(peak.matrix[6][1]).toBe(0);
+      expect(peak.matrix[6][29]).toBe(1);
+      expect(peak.maxCount).toBe(1);
     });
   });
 });

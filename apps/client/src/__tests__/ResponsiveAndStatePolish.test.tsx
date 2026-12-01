@@ -33,6 +33,7 @@ vi.mock('../services/booking.api', () => ({
 vi.mock('../services/admin-dashboard.api', () => ({
   adminDashboardApi: {
     getDashboardKpi: vi.fn(),
+    getDashboardTrends: vi.fn(),
     getDashboardSchedule: vi.fn(),
   },
 }));
@@ -192,6 +193,7 @@ describe('UI Polish: Loading, Error, Empty States & Responsive UX (CWB-35)', () 
 
     it('AdminDashboardPage renders structured KPI skeleton cards preventing layout shift', () => {
       vi.mocked(adminDashboardApi.getDashboardKpi).mockReturnValue(new Promise(() => {}));
+      vi.mocked(adminDashboardApi.getDashboardTrends).mockReturnValue(new Promise(() => {}));
       vi.mocked(adminDashboardApi.getDashboardSchedule).mockReturnValue(new Promise(() => {}));
 
       render(
@@ -201,6 +203,7 @@ describe('UI Polish: Loading, Error, Empty States & Responsive UX (CWB-35)', () 
       );
 
       expect(screen.getByTestId('dashboard-kpi-skeleton')).toBeInTheDocument();
+      expect(screen.queryByTestId('dashboard-trends-error-banner')).not.toBeInTheDocument();
       const skeletonKpis = screen.getAllByTestId('kpi-skeleton-card');
       expect(skeletonKpis.length).toBe(4);
     });
@@ -261,6 +264,9 @@ describe('UI Polish: Loading, Error, Empty States & Responsive UX (CWB-35)', () 
 
     it('AdminDashboardPage displays error banner with retry capability', async () => {
       vi.mocked(adminDashboardApi.getDashboardKpi).mockRejectedValueOnce(new Error('Lỗi tải KPI'));
+      vi.mocked(adminDashboardApi.getDashboardTrends).mockRejectedValueOnce(
+        new Error('Lỗi tải Trends'),
+      );
       vi.mocked(adminDashboardApi.getDashboardSchedule).mockRejectedValueOnce(
         new Error('Lỗi tải Schedule'),
       );
