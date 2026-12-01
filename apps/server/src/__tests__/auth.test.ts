@@ -491,16 +491,22 @@ describe('POST /api/v1/auth/extend-session (CWB-102 unit)', () => {
     const sa = nowSec - 42000;
     const mse = nowSec + 600;
 
-    const result = await service.extendSession(
-      { sub: activeUser.id, role: activeUser.role },
-      { tv: activeUser.tokenVersion, sa, mse, iat: nowSec - 1800 },
-      now,
-    );
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    try {
+      const result = await service.extendSession(
+        { sub: activeUser.id, role: activeUser.role },
+        { tv: activeUser.tokenVersion, sa, mse, iat: nowSec - 1800 },
+        now,
+      );
 
-    const decoded = verifyToken(result.accessToken);
-    expect(decoded.iat).toBe(nowSec);
-    expect(decoded.exp).toBeLessThanOrEqual(mse);
-    expect(decoded.exp).toBe(mse);
+      const decoded = verifyToken(result.accessToken);
+      expect(decoded.iat).toBe(nowSec);
+      expect(decoded.exp).toBeLessThanOrEqual(mse);
+      expect(decoded.exp).toBe(mse);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('rate-limits invalid extend-session attempts per IP while ignoring 2xx and per-user 429s', async () => {
