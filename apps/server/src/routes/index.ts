@@ -8,6 +8,9 @@ import adminRouter from './admin.route.js';
 import meRouter from './me.route.js';
 import bookingRouter from './booking.route.js';
 import siteConfigRouter from './site-config.route.js';
+import paymentRouter from './payment.route.js';
+import vnpaySandboxRouter from './vnpay-sandbox.route.js';
+import { ENV } from '../config/env.config.js';
 import { verifyToken, checkRole } from '../middlewares/auth.middleware.js';
 
 const apiRouter = Router();
@@ -18,6 +21,11 @@ apiRouter.use('/auth', authRouter);
 apiRouter.use('/rooms', roomRouter);
 apiRouter.use('/amenities', amenityRouter);
 apiRouter.use('/site-config', siteConfigRouter);
+apiRouter.use('/payments', paymentRouter);
+
+if (ENV.VNPAY?.enableMock && ENV.NODE_ENV !== 'production') {
+  apiRouter.use('/dev/vnpay-sandbox', vnpaySandboxRouter);
+}
 
 // Protected routes
 apiRouter.use('/admin', verifyToken, checkRole([Role.ADMIN]), adminRouter);

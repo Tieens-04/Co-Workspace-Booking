@@ -3,6 +3,7 @@ import { applyDatabaseUrlFromEnv } from './database-url.config.js';
 import { smtpConfigFromEnv } from './smtp.config.js';
 import { parsePaymentConfig, type PaymentAccount } from './payment.config.js';
 import { parseContactConfig } from './contact.config.js';
+import { parseVnpayConfig, type VnpayConfig } from './vnpay.config.js';
 dotenv.config();
 applyDatabaseUrlFromEnv(process.env);
 
@@ -125,6 +126,8 @@ export const ENV = {
   SMTP: smtpConfigFromEnv(process.env),
   // CWB-89: receiving bank account for transfer instructions (null = counter payment only).
   PAYMENT: parsePaymentConfig(process.env) as PaymentAccount | null,
+  // CWB-104: VNPay online payment gateway config (null = disabled).
+  VNPAY: parseVnpayConfig(process.env, process.env.NODE_ENV || 'development') as VnpayConfig | null,
   // CWB-101: single source of truth for venue contact info shown in emails, footer, and legal pages.
   CONTACT: parseContactConfig(process.env),
 };

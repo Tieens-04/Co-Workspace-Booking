@@ -1,5 +1,6 @@
 import {
   BookingStatus,
+  PaymentIntentStatus,
   PaymentMethod,
   PaymentStatus,
   Prisma,
@@ -56,6 +57,33 @@ export type BookingGuestIdentity = {
 export type BookingIdentity = BookingUserIdentity | BookingGuestIdentity;
 
 type CustomerLockMode = 'SELF' | 'ADMIN_FOR_CUSTOMER';
+
+async function assertNoActivePaymentIntent(
+  tx: Prisma.TransactionClient,
+  bookingId: string,
+  evaluationTime: Date,
+): Promise<void> {
+  const activeIntents = await tx.$queryRaw<Array<{ id: string }>>(
+    Prisma.sql`SELECT id FROM payment_intents WHERE booking_id = ${bookingId} AND status = 'PENDING' AND expires_at > ${evaluationTime} FOR UPDATE`,
+  );
+  if (activeIntents.length > 0) {
+    throw new AppError(
+      'PAYMENT_IN_PROGRESS',
+      'Đơn đặt phòng đang có phiên thanh toán VNPay chờ xử lý. Vui lòng hoàn tất hoặc hủy giao dịch trước khi đổi lịch.',
+      409,
+    );
+  }
+}
+
+async function cancelPendingPaymentIntents(
+  tx: Prisma.TransactionClient,
+  bookingId: string,
+): Promise<void> {
+  await tx.paymentIntent.updateMany({
+    where: { bookingId, status: PaymentIntentStatus.PENDING },
+    data: { status: PaymentIntentStatus.CANCELLED },
+  });
+}
 
 export const emailNotVerifiedError = (): AppError =>
   new AppError('EMAIL_NOT_VERIFIED', 'Vui lòng xác thực email trước khi đặt phòng', 403);
@@ -1002,6 +1030,7 @@ export class BookingRepository
         select: bookingReadSelect,
       });
 
+      await cancelPendingPaymentIntents(tx, id);
       await enqueueBookingEmail(tx, 'BOOKING_CANCELLATION', id);
 
       const dto = mapBookingRecordToDto(updated);
@@ -1110,6 +1139,10 @@ export class BookingRepository
         const dto = mapBookingRecordToDto(currentRecord, closures, evaluationTime);
         return { ...dto, isRescheduled: false };
       }
+
+      // Lock active pending payment intents (user -> booking -> room -> payment_intent) so
+      // rescheduling cannot alter totalAmount while a VNPay checkout session is still live.
+      await assertNoActivePaymentIntent(tx, id, evaluationTime);
 
       // 5. Check overlap on target room, strictly excluding this booking
       const conflictingBookings = await tx.booking.findMany({
@@ -1297,6 +1330,10 @@ export class BookingRepository
           400,
         );
       }
+
+      // Lock active pending payment intents (booking -> room -> payment_intent) so
+      // admin rescheduling cannot change totalAmount while a VNPay checkout session is still live.
+      await assertNoActivePaymentIntent(tx, id, evaluationTime);
 
       assertRoomBookable(lockedRoom);
       validateBookingTime(newStartDate, newEndDate, evaluationTime, ENV.BOOKING_MAX_ADVANCE_DAYS, {
@@ -1729,6 +1766,7 @@ export class BookingRepository
         select: adminBookingReadSelect,
       });
       await auditBookingChange(tx, actor, 'BOOKING_PAYMENT_CONFIRMED', id, auditBefore, updated);
+      await cancelPendingPaymentIntents(tx, id);
       // CWB-89: receipt email for registered customers (guests have no email), committed with the
       // payment; SMTP failures only retry the email and never touch the payment.
       if (lockedBooking.user_id) {
@@ -1827,6 +1865,7 @@ export class BookingRepository
         select: adminBookingReadSelect,
       });
       await auditBookingChange(tx, actor, 'BOOKING_CANCELLED_BY_ADMIN', id, auditBefore, updated);
+      await cancelPendingPaymentIntents(tx, id);
 
       const dto = mapAdminBookingRecordToDto(updated);
       // Walk-in guests have no email address; only registered customers are notified.
