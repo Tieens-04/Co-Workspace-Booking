@@ -45,6 +45,10 @@ describe('Legal & Policy Pages (CWB-101)', () => {
           maxActiveBookingsPerCustomer: 7,
           termsVersion: '2026-11',
         },
+        onlinePayment: {
+          enabled: false,
+          provider: null,
+        },
       },
     });
   });
@@ -151,6 +155,10 @@ describe('Legal & Policy Pages (CWB-101)', () => {
           maxActiveBookingsPerCustomer: 7,
           termsVersion: '2026-11',
         },
+        onlinePayment: {
+          enabled: false,
+          provider: null,
+        },
       },
     });
     const first = renderPage('/terms');
@@ -211,6 +219,10 @@ describe('Legal & Policy Pages (CWB-101)', () => {
           maxAdvanceDays: 60,
           maxActiveBookingsPerCustomer: 5,
           termsVersion: '2026-11',
+        },
+        onlinePayment: {
+          enabled: false,
+          provider: null,
         },
       },
     });

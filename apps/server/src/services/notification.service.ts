@@ -42,7 +42,7 @@ export interface BookingRoomUnavailableEmailPayload extends BaseBookingEmailPayl
 
 export interface PaymentReceiptEmailPayload extends BaseBookingEmailPayload {
   totalAmount: string | number;
-  paymentMethod: 'CASH' | 'QR' | null;
+  paymentMethod: 'CASH' | 'QR' | 'VNPAY' | null;
   paidAt: Date | string | null;
 }
 
@@ -64,7 +64,7 @@ export interface EmailVerificationEmailPayload {
   reference: string;
 }
 
-const escapeHtml = (value: string): string =>
+export const escapeHtml = (value: string): string =>
   value.replace(/[&<>"']/g, (character) => {
     switch (character) {
       case '&':
@@ -319,7 +319,9 @@ ${this.renderContactFooterText()}
           ? 'Chuyển khoản / QR'
           : payload.paymentMethod === 'CASH'
             ? 'Tiền mặt'
-            : '—';
+            : payload.paymentMethod === 'VNPAY'
+              ? 'VNPay'
+              : '—';
 
       const html = `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;">

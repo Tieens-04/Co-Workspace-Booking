@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { bookingController } from '../controllers/booking.controller.js';
+import { vnpayController } from '../controllers/vnpay.controller.js';
 import { validateBody, validateQuery, validateParams } from '../middlewares/validate.middleware.js';
 import {
   createBookingSchema,
@@ -13,7 +14,11 @@ import {
   rescheduleBookingQuerySchema,
   rescheduleBookingBodySchema,
 } from '../validators/booking.validator.js';
-import { createBookingRateLimiter } from '../middlewares/rate-limit.middleware.js';
+import { paymentIntentBookingParamsSchema } from '../validators/vnpay.validator.js';
+import {
+  createBookingRateLimiter,
+  createPaymentIntentRateLimiter,
+} from '../middlewares/rate-limit.middleware.js';
 
 const router = Router();
 
@@ -45,6 +50,12 @@ router.patch(
   validateQuery(cancelBookingQuerySchema),
   validateBody(cancelBookingBodySchema),
   bookingController.cancelBooking,
+);
+router.post(
+  '/:id/payment-intents',
+  createPaymentIntentRateLimiter,
+  validateParams(paymentIntentBookingParamsSchema),
+  vnpayController.createPaymentIntent,
 );
 
 export default router;

@@ -57,6 +57,14 @@ enum EmailOutboxKind {
 enum PaymentMethod {
   CASH
   QR
+  VNPAY
+}
+
+enum PaymentIntentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  CANCELLED
 }
 
 // -------------------------------------------------------------
@@ -229,10 +237,11 @@ model Booking {
   idempotencyKey   String? @map("idempotency_key") @db.VarChar(64)
   idempotencyHash  String? @map("idempotency_hash") @db.Char(64)
 
-  user        User?         @relation(fields: [userId], references: [id], onDelete: Restrict)
-  room        Room          @relation(fields: [roomId], references: [id], onDelete: Restrict)
-  emailOutbox EmailOutbox[]
-  refunds                   Refund[]
+  user           User?           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  room           Room            @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  emailOutbox    EmailOutbox[]
+  refunds        Refund[]
+  paymentIntents PaymentIntent[]
 
   @@unique([idempotencyScope, idempotencyKey], map: "bookings_idempotency_scope_key_key")
   // Composite index cực kỳ quan trọng cho availability query (StartA < EndB AND EndA > StartB)
@@ -322,4 +331,26 @@ model Closure {
   @@index([roomId, startTime, endTime])
   @@index([startTime, endTime])
   @@map("closures")
+}
+
+// CWB-104: server-tracked online payment sessions (15m TTL) reconciled via VNPay IPN.
+model PaymentIntent {
+  id            String              @id @default(uuid())
+  bookingId     String              @map("booking_id")
+  provider      String              @default("VNPAY") @db.VarChar(32)
+  txnRef        String              @unique @map("txn_ref") @db.VarChar(64)
+  amount        Decimal             @db.Decimal(12, 2)
+  status        PaymentIntentStatus @default(PENDING)
+  expiresAt     DateTime            @map("expires_at")
+  providerTxnNo String?             @map("provider_txn_no") @db.VarChar(64)
+  bankCode      String?             @map("bank_code") @db.VarChar(32)
+  responseCode  String?             @map("response_code") @db.VarChar(16)
+  paidAt        DateTime?           @map("paid_at")
+  createdAt     DateTime            @default(now()) @map("created_at")
+  updatedAt     DateTime            @updatedAt @map("updated_at")
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId, status, expiresAt])
+  @@map("payment_intents")
 }

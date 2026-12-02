@@ -43,6 +43,10 @@ siteConfigRouter.get('/', (_req, res) => {
         maxActiveBookingsPerCustomer: ENV.BOOKING_MAX_ACTIVE_PER_CUSTOMER,
         termsVersion: CURRENT_TERMS_VERSION,
       },
+      onlinePayment: {
+        enabled: Boolean(ENV.VNPAY),
+        provider: ENV.VNPAY ? 'VNPAY' : null,
+      },
     },
     'Lấy cấu hình công khai thành công',
     200,

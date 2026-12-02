@@ -73,6 +73,7 @@ describe('status utilities', () => {
     it('formats known payment methods', () => {
       expect(getPaymentMethodLabel('CASH')).toBe('Tiền mặt');
       expect(getPaymentMethodLabel('QR')).toBe('Chuyển khoản QR');
+      expect(getPaymentMethodLabel('VNPAY')).toBe('VNPay');
       expect(getPaymentMethodLabel(null)).toBe('Chưa có');
       expect(getPaymentMethodLabel('MOMO')).toBe('MOMO');
     });

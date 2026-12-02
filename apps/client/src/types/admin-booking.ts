@@ -133,7 +133,7 @@ export type AdminRevenueApiResponse = ApiResponse<AdminRevenueData>;
 export interface AdminRefundItem {
   id: string;
   amount: string;
-  method: 'CASH' | 'QR';
+  method: 'CASH' | 'QR' | 'VNPAY';
   reason: string;
   actorId: string;
   createdAt: string;
@@ -141,7 +141,7 @@ export interface AdminRefundItem {
 
 export interface RefundBookingPayload {
   amount: number | string;
-  method: 'CASH' | 'QR';
+  method: 'CASH' | 'QR' | 'VNPAY';
   reason: string;
 }
 

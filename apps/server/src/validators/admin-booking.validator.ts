@@ -155,7 +155,7 @@ export type ConfirmPaymentParamsInput = z.infer<typeof confirmPaymentParamsSchem
 
 export const confirmPaymentBodySchema = z
   .object({
-    paymentMethod: z.nativeEnum(PaymentMethod, {
+    paymentMethod: z.enum(['CASH', 'QR'], {
       message: 'Phương thức thanh toán phải là CASH hoặc QR',
     }),
   })
@@ -287,7 +287,7 @@ export const refundBookingBodySchema = z
       ])
       .refine((val) => Number(val) > 0, 'Số tiền hoàn phải lớn hơn 0'),
     method: z.nativeEnum(PaymentMethod, {
-      message: 'Phương thức hoàn tiền phải là CASH hoặc QR',
+      message: 'Phương thức hoàn tiền phải là CASH, QR hoặc VNPAY',
     }),
     reason: z
       .string({ message: 'Lý do hoàn tiền không được để trống' })
