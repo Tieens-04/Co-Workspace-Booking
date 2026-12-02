@@ -18,20 +18,28 @@ function isValidPublicSiteConfig(data: unknown): data is PublicSiteConfig {
   const candidate = data as Record<string, unknown>;
   const contact = candidate.contact as Record<string, unknown> | undefined;
   const bookingPolicy = candidate.bookingPolicy as Record<string, unknown> | undefined;
+  const onlinePayment = candidate.onlinePayment as Record<string, unknown> | undefined;
   if (
     !contact ||
     typeof contact !== 'object' ||
     !bookingPolicy ||
-    typeof bookingPolicy !== 'object'
+    typeof bookingPolicy !== 'object' ||
+    !onlinePayment ||
+    typeof onlinePayment !== 'object'
   ) {
     return false;
   }
+
+  const validOnlinePayment =
+    typeof onlinePayment.enabled === 'boolean' &&
+    (onlinePayment.provider === null || onlinePayment.provider === 'VNPAY');
 
   const validMapsUrl =
     contact.mapsUrl === null ||
     (typeof contact.mapsUrl === 'string' && /^https:\/\//.test(contact.mapsUrl));
 
   return (
+    validOnlinePayment &&
     isNonEmptyString(contact.address) &&
     isNonEmptyString(contact.hotline) &&
     isNonEmptyString(contact.email) &&

@@ -74,3 +74,27 @@ export interface RescheduleBookingPayload {
 }
 
 export type RescheduleBookingResponse = ApiResponse<BookingResult>;
+
+export interface VnpayPaymentIntentResult {
+  paymentUrl: string;
+  txnRef: string;
+  amount: string;
+  expiresAt: string;
+  reused: boolean;
+}
+
+export type PaymentIntentStatus = 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED';
+
+export interface VerifyVnpayReturnResult {
+  bookingId: string;
+  bookingCode: string;
+  bookingStatus: string;
+  paymentStatus: string;
+  paymentMethod: string | null;
+  paidAt: string | null;
+  intentStatus: PaymentIntentStatus;
+  responseCode: string;
+}
+
+export type CreateVnpayPaymentIntentResponse = ApiResponse<VnpayPaymentIntentResult>;
+export type VerifyVnpayReturnResponse = ApiResponse<VerifyVnpayReturnResult>;

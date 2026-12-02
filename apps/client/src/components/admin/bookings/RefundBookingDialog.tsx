@@ -20,7 +20,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 
-export type RefundMethodValue = 'CASH' | 'QR';
+export type RefundMethodValue = 'CASH' | 'QR' | 'VNPAY';
 
 export interface RefundBookingSubmitData {
   amount: number;
@@ -84,7 +84,13 @@ export function RefundBookingDialog({
       setShown(booking);
       const { maxRefundableCents: bMaxCents } = getRefundBoundsCents(booking);
       setAmountStr(formatCentsToAmountInput(bMaxCents));
-      setMethod(booking.paymentMethod === 'QR' ? 'QR' : 'CASH');
+      setMethod(
+        booking.paymentMethod === 'VNPAY'
+          ? 'VNPAY'
+          : booking.paymentMethod === 'QR'
+            ? 'QR'
+            : 'CASH',
+      );
       setReason('');
       setConfirmKeyword('');
       setAmountError(null);
@@ -252,6 +258,7 @@ export function RefundBookingDialog({
             >
               <option value="CASH">Tiền mặt (CASH)</option>
               <option value="QR">Chuyển khoản / QR (QR)</option>
+              <option value="VNPAY">VNPay (VNPAY)</option>
             </NativeSelect>
           </Field>
 

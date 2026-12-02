@@ -64,6 +64,9 @@ const BookingHistoryPage = lazy(() =>
 const BookingDetailPage = lazy(() =>
   import('./pages/BookingDetailPage').then((m) => ({ default: m.BookingDetailPage })),
 );
+const VnpayReturnPage = lazy(() =>
+  import('./pages/VnpayReturnPage').then((m) => ({ default: m.VnpayReturnPage })),
+);
 const ForgotPasswordPage = lazy(() =>
   import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })),
 );
@@ -115,6 +118,7 @@ export default function App() {
                         />
                         <Route path="bookings" element={<BookingHistoryPage />} />
                         <Route path="bookings/:id" element={<BookingDetailPage />} />
+                        <Route path="payment/vnpay-return" element={<VnpayReturnPage />} />
                       </Route>
                       <Route
                         path="account"

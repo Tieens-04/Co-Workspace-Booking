@@ -20,7 +20,13 @@ export interface SiteBookingPolicyConfig {
   termsVersion: string;
 }
 
+export interface SiteOnlinePaymentConfig {
+  enabled: boolean;
+  provider: 'VNPAY' | null;
+}
+
 export interface PublicSiteConfig {
   contact: SiteContactConfig;
   bookingPolicy: SiteBookingPolicyConfig;
+  onlinePayment: SiteOnlinePaymentConfig;
 }
