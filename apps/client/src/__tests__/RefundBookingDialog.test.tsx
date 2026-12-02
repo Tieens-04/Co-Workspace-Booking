@@ -554,4 +554,31 @@ describe('RefundBookingDialog', () => {
 
     expect(screen.getByText('Số tiền hoàn vượt quá số tiền thu của đơn.')).toBeInTheDocument();
   });
+
+  it('defaults to VNPAY and submits VNPAY refund method when booking was paid via VNPay', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(
+      <RefundBookingDialog
+        booking={{ ...mockBooking, paymentMethod: 'VNPAY' }}
+        isSubmitting={false}
+        error={null}
+        onClose={vi.fn()}
+        onSubmit={onSubmit}
+      />,
+    );
+
+    const methodSelect = screen.getByTestId('refund-method-select') as HTMLSelectElement;
+    expect(methodSelect.value).toBe('VNPAY');
+
+    await user.type(screen.getByTestId('refund-reason-input'), 'Hoàn tiền VNPay do hủy đơn');
+    await user.type(screen.getByTestId('refund-confirm-keyword'), 'HOÀN TIỀN');
+    await user.click(screen.getByTestId('submit-refund-btn'));
+
+    expect(onSubmit).toHaveBeenCalledWith({
+      amount: 300000,
+      method: 'VNPAY',
+      reason: 'Hoàn tiền VNPay do hủy đơn',
+    });
+  });
 });
