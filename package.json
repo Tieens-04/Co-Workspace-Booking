@@ -16,7 +16,7 @@
       "deepmerge-ts": "8.0.0",
       "effect": "3.22.5"
     },
-    "minimatch": "11.0.3"
+    "minimatch": "11.0.10"
   },
   "scripts": {
     "dev": "concurrently -n \"SERVER,CLIENT\" -c \"blue,green\" \"npm run dev:server\" \"npm run dev:client\"",
