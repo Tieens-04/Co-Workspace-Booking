@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { PaymentInstructions } from '../components/booking/PaymentInstructions';
+import { DEFAULT_SITE_CONFIG, siteConfigApi } from '../services/site-config.api';
+import { bookingApi } from '../services/booking.api';
+import { resetSiteConfigCacheForTests } from '../hooks/useSiteConfig';
 import type { BookingResult } from '../types/booking';
 
 const instructions = {
@@ -18,7 +22,12 @@ const unpaid: Props = {
   paymentInstructions: instructions,
 };
 
-describe('PaymentInstructions (CWB-89)', () => {
+describe('PaymentInstructions (CWB-89 & CWB-104)', () => {
+  afterEach(() => {
+    resetSiteConfigCacheForTests();
+    vi.restoreAllMocks();
+  });
+
   it('shows the bank account, server amount and booking code as transfer content', () => {
     render(<PaymentInstructions booking={unpaid} />);
 
@@ -46,5 +55,47 @@ describe('PaymentInstructions (CWB-89)', () => {
   ])('renders nothing for a %s booking', (_label, override) => {
     const { container } = render(<PaymentInstructions booking={{ ...unpaid, ...override }} />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('shows VNPay checkout CTA when onlinePayment is enabled and redirects on intent creation', async () => {
+    vi.spyOn(siteConfigApi, 'getPublicConfig').mockResolvedValue({
+      success: true,
+      message: 'OK',
+      data: {
+        ...DEFAULT_SITE_CONFIG,
+        onlinePayment: { enabled: true, provider: 'VNPAY' },
+      },
+    });
+    const intentSpy = vi.spyOn(bookingApi, 'createVnpayPaymentIntent').mockResolvedValue({
+      success: true,
+      message: 'OK',
+      data: {
+        paymentUrl: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_TxnRef=REF1',
+        txnRef: 'REF1',
+        amount: '250000.00',
+        expiresAt: '2026-12-02T10:30:00.000Z',
+        reused: false,
+      },
+    });
+    const navigateSpy = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <PaymentInstructions
+        booking={{ ...unpaid, id: 'booking-uuid-1' }}
+        onNavigateToGateway={navigateSpy}
+      />,
+    );
+
+    const btn = await screen.findByTestId('pay-vnpay-btn');
+    await user.click(btn);
+
+    await waitFor(() => {
+      expect(intentSpy).toHaveBeenCalledWith('booking-uuid-1');
+      expect(navigateSpy).toHaveBeenCalledWith(
+        'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_TxnRef=REF1',
+      );
+    });
+    expect(btn).toBeDisabled();
   });
 });

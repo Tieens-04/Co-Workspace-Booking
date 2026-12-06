@@ -67,7 +67,7 @@ test('ESLint config matching uses the patched glob matcher', async () => {
   const configArrayRequire = createRequire(eslintRequire.resolve('@eslint/config-array'));
   const { version } = configArrayRequire('minimatch/package.json');
   const [major, minor, patch] = version.split('.').map(Number);
-  assert.ok(major > 11 || (major === 11 && (minor > 0 || patch >= 1)), `minimatch ${version}`);
+  assert.ok(major > 11 || (major === 11 && (minor > 0 || patch >= 8)), `minimatch ${version}`);
 
   const { ConfigArray } = configArrayRequire('@eslint/config-array');
   const configs = new ConfigArray([{ files: ['src/**/*.ts'] }], {

@@ -43,6 +43,10 @@ export const DEFAULT_SITE_CONFIG: PublicSiteConfig = {
     maxActiveBookingsPerCustomer: DEFAULT_MAX_ACTIVE_BOOKINGS,
     termsVersion: CURRENT_TERMS_VERSION,
   },
+  onlinePayment: {
+    enabled: false,
+    provider: null,
+  },
 };
 
 export function toTelHref(hotline: string): string {

@@ -214,3 +214,23 @@ export const extendSessionUserRateLimiter = rateLimit({
   keyGenerator: (req) => `user:${req.user?.sub ?? getClientRateLimitKey(req)}`,
   handler: tooManyAttempts('Bạn đã gia hạn phiên quá nhiều lần. Vui lòng thử lại sau 15 phút.'),
 });
+
+/** CWB-104: protect public VNPay IPN endpoint from floods while allowing gateway retries. */
+export const vnpayIpnRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => getClientRateLimitKey(req),
+  handler: (_req, res) => res.status(429).json({ RspCode: '99', Message: 'Too many requests' }),
+});
+
+/** CWB-104: throttle online payment intent creation per verified customer. */
+export const createPaymentIntentRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => `user:${req.user?.sub ?? getClientRateLimitKey(req)}`,
+  handler: tooManyAttempts('Bạn tạo quá nhiều phiên thanh toán. Vui lòng thử lại sau 15 phút.'),
+});

@@ -47,6 +47,7 @@ export function getPaymentMethodLabel(method: string | null): string {
   if (!method) return 'Chưa có';
   if (method === 'CASH') return 'Tiền mặt';
   if (method === 'QR') return 'Chuyển khoản QR';
+  if (method === 'VNPAY') return 'VNPay';
   return method;
 }
 

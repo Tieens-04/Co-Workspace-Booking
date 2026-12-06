@@ -335,7 +335,7 @@ export const BookingConfirmationPage: React.FC = () => {
                       khi đến nhận phòng tại Co-Space Working.
                     </p>
                   </Notice>
-                  {booking.paymentInstructions && <PaymentInstructions booking={booking} />}
+                  <PaymentInstructions booking={booking} showCounterFallback={false} />
                 </section>
 
                 <nav className="grid gap-2" aria-label="Thao tác tiếp theo">

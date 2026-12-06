@@ -45,5 +45,10 @@ export function serverEnvironment(): Record<string, string | undefined> {
     GMAIL_USER: '',
     GMAIL_APP_PASSWORD: '',
     EMAIL_FROM: '',
+    VNPAY_TMN_CODE: 'COSPACE01',
+    VNPAY_HASH_SECRET: 'e2e-vnpay-sandbox-secret-key-32-chars',
+    VNPAY_PAYMENT_URL: `${API_URL}/api/v1/dev/vnpay-sandbox`,
+    VNPAY_RETURN_URL: `${WEB_URL}/payment/vnpay-return`,
+    VNPAY_ENABLE_MOCK: 'true',
   };
 }

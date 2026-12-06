@@ -2,11 +2,13 @@ import { apiClient } from './api';
 import {
   CreateBookingPayload,
   CreateBookingResponse,
+  CreateVnpayPaymentIntentResponse,
   GetBookingsParams,
   GetBookingsResponse,
   GetBookingDetailResponse,
   RescheduleBookingPayload,
   RescheduleBookingResponse,
+  VerifyVnpayReturnResponse,
 } from '../types/booking';
 
 export const bookingApi = {
@@ -58,6 +60,30 @@ export const bookingApi = {
       {
         signal,
       },
+    );
+    return response.data;
+  },
+
+  createVnpayPaymentIntent: async (
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<CreateVnpayPaymentIntentResponse> => {
+    const response = await apiClient.post<CreateVnpayPaymentIntentResponse>(
+      `/bookings/${id}/payment-intents`,
+      undefined,
+      { signal },
+    );
+    return response.data;
+  },
+
+  verifyVnpayReturn: async (
+    params: Record<string, string>,
+    signal?: AbortSignal,
+  ): Promise<VerifyVnpayReturnResponse> => {
+    const response = await apiClient.post<VerifyVnpayReturnResponse>(
+      '/payments/vnpay/return',
+      params,
+      { signal },
     );
     return response.data;
   },

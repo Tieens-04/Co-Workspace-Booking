@@ -33,6 +33,10 @@ describe('GET /api/v1/site-config (CWB-101)', () => {
         maxActiveBookingsPerCustomer: ENV.BOOKING_MAX_ACTIVE_PER_CUSTOMER,
         termsVersion: CURRENT_TERMS_VERSION,
       },
+      onlinePayment: {
+        enabled: Boolean(ENV.VNPAY),
+        provider: ENV.VNPAY ? 'VNPAY' : null,
+      },
     });
   });
 });
