@@ -380,7 +380,7 @@ describe('VNPay online payment, IPN reconciliation & concurrency (CWB-104, real 
     expect(returnSuccess.body.data.paymentStatus).toBe(PaymentStatus.UNPAID);
 
     // Reschedule is blocked with 409 PAYMENT_IN_PROGRESS while PENDING intent is unexpired
-    const newSlot = createFutureSlot(seq + 50, 3);
+    const newSlot = createFutureSlot(seq + 25, 3);
     const blockedReschedule = await request(app)
       .patch(`/api/v1/bookings/${booking.id}`)
       .set('Authorization', `Bearer ${customerToken}`)
@@ -418,7 +418,7 @@ describe('VNPay online payment, IPN reconciliation & concurrency (CWB-104, real 
     const raceIntent = await request(app)
       .post(`/api/v1/bookings/${booking.id}/payment-intents`)
       .set('Authorization', `Bearer ${customerToken}`);
-    const raceSlot = createFutureSlot(seq + 52, 1);
+    const raceSlot = createFutureSlot(seq + 27, 1);
 
     const [ipnRace, rescheduleRace] = await Promise.all([
       request(app)
@@ -478,7 +478,7 @@ describe('VNPay online payment, IPN reconciliation & concurrency (CWB-104, real 
       .set('Authorization', `Bearer ${customerToken}`);
     expect(intentRes.status).toBe(201);
 
-    const newSlot = createFutureSlot(++seq + 5, 3);
+    const newSlot = createFutureSlot(seq + 30, 3);
     const adminReschedule = await request(app)
       .patch(`/api/v1/admin/bookings/${booking.id}`)
       .set('Authorization', `Bearer ${adminToken}`)
@@ -507,7 +507,7 @@ describe('VNPay online payment, IPN reconciliation & concurrency (CWB-104, real 
       data: { expiresAt: new Date(Date.now() - 60_000) },
     });
 
-    const newSlot = createFutureSlot(++seq + 5, 3);
+    const newSlot = createFutureSlot(seq + 32, 3);
     const reschedule = await request(app)
       .patch(`/api/v1/bookings/${booking.id}`)
       .set('Authorization', `Bearer ${customerToken}`)
