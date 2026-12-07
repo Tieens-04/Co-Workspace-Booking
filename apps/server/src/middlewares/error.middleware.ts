@@ -6,6 +6,7 @@ import { AppError } from '../utils/error.util.js';
 
 export const errorHandler = (err: Error, _req: Request, res: Response, _next: NextFunction) => {
   if (err instanceof AppError) {
+    res.locals.errorCode = err.code;
     return sendError(res, err.code, err.message, err.statusCode, err.details);
   }
 
