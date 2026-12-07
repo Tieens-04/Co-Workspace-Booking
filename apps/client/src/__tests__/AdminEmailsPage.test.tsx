@@ -229,4 +229,26 @@ describe('AdminEmailsPage (CWB-68)', () => {
       ),
     );
   });
+
+  it('CWB-113: renders Vietnamese label for SHORT_NOTICE_RESCHEDULE skip reason', async () => {
+    vi.mocked(adminEmailOutboxApi.list).mockResolvedValueOnce(
+      page([
+        item({
+          id: 'mail-short-resched-1',
+          kind: 'BOOKING_REMINDER',
+          status: 'SKIPPED',
+          lastError: 'SHORT_NOTICE_RESCHEDULE',
+          sentAt: null,
+        }),
+      ]),
+    );
+
+    render(<AdminEmailsPage />);
+
+    const row = await screen.findByTestId('email-row-mail-short-resched-1');
+    expect(row).toHaveTextContent('Nhắc lịch · CS-20261103-AB12');
+    expect(row).toHaveTextContent('Đổi lịch sát giờ bắt đầu');
+    expect(row).not.toHaveTextContent('SHORT_NOTICE_RESCHEDULE');
+    expect(screen.queryByTestId('email-retry-mail-short-resched-1')).not.toBeInTheDocument();
+  });
 });
