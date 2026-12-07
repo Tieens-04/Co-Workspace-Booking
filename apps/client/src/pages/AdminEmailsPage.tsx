@@ -45,6 +45,7 @@ const REASON_LABELS: Record<string, string> = {
   BOOKING_CANCELLED: 'Đơn đã hủy trước khi gửi',
   BOOKING_NOT_ACTIVE: 'Đơn không còn ở trạng thái đã xác nhận',
   REMINDER_EXPIRED: 'Đã qua giờ bắt đầu',
+  SHORT_NOTICE_RESCHEDULE: 'Đổi lịch sát giờ bắt đầu',
   ROOM_UNAVAILABLE: 'Phòng đang bảo trì hoặc đóng cửa',
   BOOKING_NOT_PAID: 'Đơn chưa thanh toán',
   BOOKING_NOT_AFFECTED: 'Đơn không còn bị ảnh hưởng',
@@ -204,7 +205,8 @@ export const AdminEmailsPage: React.FC = () => {
                   </p>
                 </div>
                 <Badge variant={STATUS_VARIANT[item.status]}>{STATUS_LABELS[item.status]}</Badge>
-                {(item.status === 'FAILED' || item.status === 'SKIPPED') && (
+                {(item.status === 'FAILED' ||
+                  (item.status === 'SKIPPED' && item.lastError !== 'SHORT_NOTICE_RESCHEDULE')) && (
                   <Button
                     type="button"
                     variant="outline"

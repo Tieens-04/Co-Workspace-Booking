@@ -1,4 +1,5 @@
 import { EmailOutboxKind, Prisma } from '@prisma/client';
+import { ENV } from '../config/env.config.js';
 
 /**
  * Queues a booking email inside the caller's transaction so it commits or rolls back with the
@@ -82,4 +83,48 @@ export async function enqueueAccountEmail(
   userId: string,
 ): Promise<void> {
   await tx.emailOutbox.create({ data: { kind, userId } });
+}
+
+/**
+ * Syncs BOOKING_REMINDER after a reschedule: marks SKIPPED when the new start falls inside the
+ * reminder window (avoiding a duplicate email alongside BOOKING_RESCHEDULED), or removes the prior
+ * row so a later scan enqueues a fresh reminder.
+ */
+export async function syncBookingReminderAfterReschedule(
+  tx: Prisma.TransactionClient,
+  bookingId: string,
+  newStartTime: Date,
+  evaluationTime: Date,
+): Promise<void> {
+  const leadMs = ENV.BOOKING_REMINDER_HOURS * 3_600_000;
+  if (newStartTime.getTime() - evaluationTime.getTime() <= leadMs) {
+    const skippedData = {
+      status: 'SKIPPED' as const,
+      attempts: 0,
+      nextAttemptAt: evaluationTime,
+      lastError: 'SHORT_NOTICE_RESCHEDULE',
+      sentAt: null,
+    };
+    await tx.emailOutbox.upsert({
+      where: {
+        kind_bookingId_eventKey: {
+          kind: 'BOOKING_REMINDER',
+          bookingId,
+          eventKey: '',
+        },
+      },
+      create: {
+        kind: 'BOOKING_REMINDER',
+        bookingId,
+        eventKey: '',
+        ...skippedData,
+      },
+      update: skippedData,
+    });
+    return;
+  }
+
+  await tx.emailOutbox.deleteMany({
+    where: { bookingId, kind: 'BOOKING_REMINDER' },
+  });
 }

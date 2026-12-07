@@ -325,31 +325,41 @@ export class EmailOutboxService {
     now = new Date(),
     leadHours = ENV.BOOKING_REMINDER_HOURS,
   ): Promise<number> {
+    if (!Number.isFinite(leadHours) || leadHours <= 0) return 0;
     const leadMs = leadHours * 3_600_000;
-    const candidates = await this.db.booking.findMany({
-      where: {
-        status: BookingStatus.CONFIRMED,
-        userId: { not: null },
-        startTime: { gt: now, lte: new Date(now.getTime() + leadMs) },
-        emailOutbox: { none: { kind: 'BOOKING_REMINDER' } },
-      },
-      select: { id: true, startTime: true, createdAt: true },
-      orderBy: [{ startTime: 'asc' }, { id: 'asc' }],
-      take: REMINDER_ENQUEUE_LIMIT,
+    const windowEnd = new Date(now.getTime() + leadMs);
+    const leadMicros = BigInt(Math.round(leadMs * 1_000));
+    // Lock matching bookings in bookings -> email_outbox order so concurrent far reschedules or
+    // cancellations cannot commit between SELECT and createMany and leave an early/stale reminder.
+    return this.db.$transaction(async (tx) => {
+      const due = await tx.$queryRaw<{ id: string }[]>`
+        SELECT b.id
+        FROM bookings b
+        WHERE b.status = 'CONFIRMED'
+          AND b.user_id IS NOT NULL
+          AND b.start_time > ${now}
+          AND b.start_time <= ${windowEnd}
+          AND TIMESTAMPDIFF(MICROSECOND, b.created_at, b.start_time) >= ${leadMicros}
+          AND NOT EXISTS (
+            SELECT 1
+            FROM email_outbox eo
+            WHERE eo.kind = 'BOOKING_REMINDER'
+              AND eo.booking_id = b.id
+          )
+        ORDER BY b.start_time ASC, b.id ASC
+        LIMIT ${REMINDER_ENQUEUE_LIMIT}
+        FOR UPDATE OF b SKIP LOCKED`;
+      if (due.length === 0) return 0;
+      const created = await tx.emailOutbox.createMany({
+        data: due.map((booking) => ({
+          kind: 'BOOKING_REMINDER' as const,
+          bookingId: booking.id,
+          eventKey: '',
+        })),
+        skipDuplicates: true,
+      });
+      return created.count;
     });
-    const due = candidates.filter(
-      (booking) => booking.createdAt.getTime() <= booking.startTime.getTime() - leadMs,
-    );
-    if (due.length === 0) return 0;
-    const created = await this.db.emailOutbox.createMany({
-      data: due.map((booking) => ({
-        kind: 'BOOKING_REMINDER' as const,
-        bookingId: booking.id,
-        eventKey: '',
-      })),
-      skipDuplicates: true,
-    });
-    return created.count;
   }
 
   async processDue(now = new Date(), limit = BATCH_SIZE): Promise<ProcessResult> {
@@ -377,7 +387,25 @@ export class EmailOutboxService {
       now,
     );
 
-    for (const row of rows) {
+    for (const initialRow of rows) {
+      // Re-verify claim ownership right before evaluating/sending so a concurrent reschedule
+      // committing earlier in this batch suppresses stale reminder/schedule emails before SMTP.
+      const row =
+        typeof this.db.emailOutbox?.findFirst === 'function'
+          ? await this.db.emailOutbox.findFirst({
+              where: {
+                id: initialRow.id,
+                status: 'QUEUED',
+                attempts: initialRow.attempts,
+                nextAttemptAt: initialRow.nextAttemptAt,
+              },
+              include: outboxInclude,
+            })
+          : initialRow;
+      if (!row) {
+        continue;
+      }
+
       let skipReason: string | null = null;
       if (row.kind === 'EMAIL_VERIFICATION') {
         if (!row.user?.email) skipReason = 'NO_RECIPIENT';
@@ -554,7 +582,16 @@ export class EmailOutboxService {
   /** Requeues a FAILED or SKIPPED message with a fresh attempt budget. */
   async retry(id: string, now = new Date()): Promise<EmailOutboxDto> {
     const updated = await this.db.emailOutbox.updateMany({
-      where: { id, status: { in: ['FAILED', 'SKIPPED'] } },
+      where: {
+        id,
+        OR: [
+          { status: 'FAILED' },
+          {
+            status: 'SKIPPED',
+            OR: [{ lastError: null }, { lastError: { not: 'SHORT_NOTICE_RESCHEDULE' } }],
+          },
+        ],
+      },
       data: { status: 'QUEUED', attempts: 0, nextAttemptAt: now, lastError: null },
     });
     const row = await this.db.emailOutbox.findUnique({ where: { id }, include: outboxInclude });
@@ -562,7 +599,9 @@ export class EmailOutboxService {
     if (updated.count === 0) {
       throw new AppError(
         'EMAIL_NOT_RETRYABLE',
-        'Chỉ có thể gửi lại email ở trạng thái FAILED hoặc SKIPPED',
+        row.status === 'SKIPPED' && row.lastError === 'SHORT_NOTICE_RESCHEDULE'
+          ? 'Không thể gửi lại nhắc lịch đã bỏ qua do đổi lịch sát giờ'
+          : 'Chỉ có thể gửi lại email ở trạng thái FAILED hoặc SKIPPED',
         409,
       );
     }
