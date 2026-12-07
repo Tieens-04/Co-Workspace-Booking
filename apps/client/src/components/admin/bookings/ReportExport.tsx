@@ -10,25 +10,11 @@ import {
   adminReportApi,
   ReportKind,
   ReportPaymentStatus,
-  saveBlob,
 } from '../../../services/admin-report.api';
+import { readBlobErrorMessage, saveBlob } from '../../../utils/blob';
 import { getVietnamTodayString } from '../../../utils/bookingTime';
 
 const MAX_DAYS = 92;
-
-/** Reads the JSON error carried in a blob error response. */
-async function errorMessage(err: unknown): Promise<string> {
-  const data = (err as { response?: { data?: unknown } }).response?.data;
-  if (data instanceof Blob) {
-    try {
-      const parsed = JSON.parse(await data.text()) as { message?: string };
-      if (parsed.message) return parsed.message;
-    } catch {
-      // fall through to the generic message
-    }
-  }
-  return 'Không thể xuất báo cáo. Vui lòng thử lại.';
-}
 
 /** CSV export of bookings / daily revenue for a bounded Vietnam-date period (CWB-69). */
 export function ReportExport() {
@@ -59,7 +45,7 @@ export function ReportExport() {
       });
       saveBlob(blob, `${kind}_${startDate}_${endDate}.csv`);
     } catch (err) {
-      setError(await errorMessage(err));
+      setError(await readBlobErrorMessage(err, 'Không thể xuất báo cáo. Vui lòng thử lại.'));
     } finally {
       setPending(null);
     }

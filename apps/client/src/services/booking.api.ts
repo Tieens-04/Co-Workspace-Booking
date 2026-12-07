@@ -42,6 +42,14 @@ export const bookingApi = {
     return response.data;
   },
 
+  downloadBookingIcs: async (id: string, signal?: AbortSignal): Promise<Blob> => {
+    const response = await apiClient.get<Blob>(`/bookings/${id}/calendar.ics`, {
+      responseType: 'blob',
+      signal,
+    });
+    return response.data;
+  },
+
   rescheduleBooking: async (
     id: string,
     payload: RescheduleBookingPayload,
