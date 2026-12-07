@@ -43,11 +43,13 @@ phóng một lượt. Kiểm tra giới hạn nằm trong transaction tạo book
 (`SELECT ... FOR UPDATE`, khóa trước dòng phòng), nên hai request đồng thời cho hai phòng khác nhau không thể cùng
 vượt giới hạn. Retry cùng `Idempotency-Key` của booking đã tạo vẫn trả lại booking gốc. Thao tác đổi lịch (`PATCH /api/v1/bookings/:id`) cập nhật đơn hiện có nên không kiểm tra lại `ACTIVE_BOOKING_LIMIT`.
 
-### Email nhắc lịch (CWB-80)
+### Email nhắc lịch (CWB-80) & Đính kèm lịch `.ics` (CWB-105)
 
 Khách có tài khoản nhận một email nhắc `BOOKING_REMINDER_HOURS` giờ (mặc định 2) trước giờ bắt đầu cho mỗi booking
 `CONFIRMED`; không nhắc booking đặt sát giờ (đã trong cửa sổ nhắc), booking đã hủy/không còn `CONFIRMED`, booking đã bắt
 đầu và khách vãng lai. Email là tác dụng phụ: lỗi gửi không đổi trạng thái booking.
+
+Các email giao dịch `BOOKING_CONFIRMATION` (`REQUEST`, `SEQUENCE = rescheduleCount`, `0` với đơn mới), `BOOKING_RESCHEDULED` (`REQUEST`, `SEQUENCE = max(1, rescheduleCount)`) và `BOOKING_CANCELLATION` (`CANCEL`, `SEQUENCE = rescheduleCount + 1`) đính kèm tệp lịch `.ics` (RFC 5545/5546, múi giờ `Asia/Ho_Chi_Minh`, `UID` cố định theo `bookingId`, không kèm `booking.note`, lọc ký tự điều khiển chống CRLF injection). Lỗi tạo `.ics` được cô lập để không làm hỏng việc gửi email hay trạng thái booking. Chủ đơn `CONFIRMED` cũng có thể tải `.ics` (`METHOD:PUBLISH`) qua `GET /api/v1/bookings/:id/calendar.ics` (`404` nếu không thuộc user, `409` nếu trạng thái khác `CONFIRMED`) hoặc mở nhanh Google Calendar trên trang xác nhận / chi tiết đơn.
 
 ### Khóa tài khoản khách (CWB-79)
 
@@ -143,6 +145,7 @@ Chi tiết request/response từng endpoint: [application-reference.md](applicat
 | Admin đổi giờ/đổi phòng (gồm `GUEST` và đơn `PAID` xác nhận chênh lệch giá), bỏ lead time 60p/30p, khóa dòng đồng thời, audit `ADMIN` & email kèm lý do (CWB-98)                 | `admin-booking-reschedule.test.ts`, `admin-booking-reschedule.integration.test.ts`, `AdminBookingTable.test.tsx`, `AdminBookingsPage.test.tsx`, `e2e/admin.spec.ts`                                                                                                                                                                                                       |
 | Báo cáo xu hướng Dashboard: kỳ tháng/tùy chọn ≤ 92 ngày, DB aggregate khớp `/admin/revenue` & `revenue.csv`, occupancy theo ngày/phòng, heatmap 7×30, SVG 0-dep + a11y (CWB-103) | `admin-dashboard.test.ts`, `admin-dashboard.integration.test.ts`, `AdminDashboard.test.tsx`, `e2e/admin.spec.ts`                                                                                                                                                                                                                                                          |
 | Thanh toán trực tuyến VNPay, `PaymentIntent` 15p, IPN HMAC-SHA512 idempotent, khóa đồng thời với đổi lịch, hoàn tiền `VNPAY`, cổng giả lập E2E (CWB-104)                         | `vnpay-config.test.ts`, `vnpay.util.test.ts`, `vnpay-payment.integration.test.ts`, `site-config.test.ts`, `VnpayReturnPage.test.tsx`, `PaymentInstructions.test.tsx`, `RefundBookingDialog.test.tsx`, `status.test.ts`, `e2e/vnpay-payment.spec.ts`                                                                                                                       |
+| Đính kèm lịch `.ics` (`REQUEST`/`CANCEL`, `Asia/Ho_Chi_Minh`), endpoint `GET /bookings/:id/calendar.ics` (`200`/`404`/`409`) và nút "Thêm vào lịch" trên UI (CWB-105)            | `ics.util.test.ts`, `notification.service.test.ts`, `email-outbox.service.test.ts`, `booking.integration.test.ts`, `calendar.test.ts`, `BookingConfirmationPage.test.tsx`, `BookingDetailPage.test.tsx`                                                                                                                                                                   |
 
 ## 4. QA checklist (FE/BE/docs khớp nhau)
 
