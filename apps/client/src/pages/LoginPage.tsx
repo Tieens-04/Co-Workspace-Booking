@@ -7,7 +7,7 @@ import { useAuth } from '../hooks/useAuth';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { authApi } from '../services/auth.api';
 import { ApiErrorResponse } from '../types/auth';
-import { loginSchema } from '../utils/validation';
+import { extractApiFieldErrors, extractZodFieldErrors, loginSchema } from '../utils/validation';
 import { resolvePostLoginRedirect } from '../utils/authRedirect';
 import { LoaderCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -56,14 +56,7 @@ export const LoginPage: React.FC = () => {
     // Client-side validation
     const validationResult = loginSchema.safeParse({ email, password });
     if (!validationResult.success) {
-      const errors: Record<string, string> = {};
-      validationResult.error.issues.forEach((issue) => {
-        const fieldName = issue.path[0];
-        if (typeof fieldName === 'string' && !errors[fieldName]) {
-          errors[fieldName] = issue.message;
-        }
-      });
-      setFieldErrors(errors);
+      setFieldErrors(extractZodFieldErrors(validationResult.error));
       return;
     }
 
@@ -99,13 +92,7 @@ export const LoginPage: React.FC = () => {
         if (data?.code === 'INVALID_CREDENTIALS' || err.response.status === 401) {
           setGeneralError('Email hoặc mật khẩu không chính xác');
         } else if (data?.code === 'VALIDATION_ERROR' && Array.isArray(data.details)) {
-          const errors: Record<string, string> = {};
-          data.details.forEach((item) => {
-            if (item.field && item.message) {
-              errors[item.field] = item.message;
-            }
-          });
-          setFieldErrors(errors);
+          setFieldErrors(extractApiFieldErrors(data.details, ['email', 'password']));
           setGeneralError(data.message || 'Dữ liệu không hợp lệ');
         } else {
           setGeneralError(data?.message || 'Đã có lỗi xảy ra. Vui lòng thử lại.');
