@@ -25,6 +25,12 @@ COPY apps/server/src ./apps/server/src
 # Compile TypeScript
 RUN npm run build --workspace=@cospace/server
 
+# Replace full workspace node_modules with @cospace/server production-only dependencies
+# (workspace npm prune retains root devDeps and @cospace/client runtime deps), then regenerate Prisma client.
+RUN rm -rf node_modules \
+  && npm ci --omit=dev --omit=peer --omit=optional --workspace=@cospace/server --include-workspace-root=false \
+  && npm run db:generate --workspace=@cospace/server
+
 # Runner stage
 FROM node:24.22.1-alpine AS runner
 

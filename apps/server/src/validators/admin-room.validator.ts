@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { RoomStatus } from '@prisma/client';
+import { MAX_ROOM_IMAGE_FILES } from '../utils/image-signature.util.js';
 import {
   MYSQL_INT_MAX,
   ROOM_PRICE_MAX_CENTS,
@@ -132,8 +133,22 @@ export const roomImageInputSchema = z
       .trim()
       .max(500, 'URL ảnh không được vượt quá 500 ký tự')
       .url('URL ảnh không đúng định dạng URL')
-      .refine((url) => /^https?:\/\//i.test(url), {
-        message: 'URL ảnh phải bắt đầu bằng http:// hoặc https://',
+      .superRefine((url, ctx) => {
+        if (process.env.NODE_ENV === 'production') {
+          if (!/^https:\/\//i.test(url)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: 'URL ảnh phải bắt đầu bằng https:// trong môi trường production',
+            });
+          }
+          return;
+        }
+        if (!/^https?:\/\//i.test(url)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: 'URL ảnh phải bắt đầu bằng http:// hoặc https://',
+          });
+        }
       }),
     isPrimary: z.boolean(),
   })
@@ -141,6 +156,7 @@ export const roomImageInputSchema = z
 
 export const imagesSchema = z
   .array(roomImageInputSchema)
+  .max(MAX_ROOM_IMAGE_FILES, `Mỗi phòng chỉ được có tối đa ${MAX_ROOM_IMAGE_FILES} ảnh`)
   .refine(
     (imgs) => {
       const urls = imgs.map((img) => img.imageUrl);

@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { v2 as cloudinary } from 'cloudinary';
 import { CloudinaryMediaService } from '../services/cloudinary-media.service.js';
+import {
+  drainBackgroundTasks,
+  pendingBackgroundTaskCount,
+} from '../utils/background-tasks.util.js';
 
 describe('CloudinaryMediaService Unit Tests', () => {
   let mockUploadStream: any;
@@ -88,8 +92,14 @@ describe('CloudinaryMediaService Unit Tests', () => {
       );
     });
 
-    it('destroys asset and rejects when secure_url exceeds 500 characters', async () => {
+    it('destroys asset in a tracked background task and rejects when secure_url exceeds 500 characters', async () => {
       const longUrl = 'https://res.cloudinary.com/' + 'a'.repeat(501);
+      let resolveDestroy!: (val: { result: string }) => void;
+      const destroyGate = new Promise<{ result: string }>((resolve) => {
+        resolveDestroy = resolve;
+      });
+      const baselinePending = pendingBackgroundTaskCount();
+      mockDestroy.mockReturnValueOnce(destroyGate);
       mockUploadStream.mockImplementation((_options: any, callback: any) => {
         return {
           end: () => {
@@ -101,17 +111,26 @@ describe('CloudinaryMediaService Unit Tests', () => {
         };
       });
 
-      await expect(service.uploadImage('room-1', Buffer.from('data'))).rejects.toThrow(
-        expect.objectContaining({
-          code: 'IMAGE_UPLOAD_FAILED',
-          message: expect.stringContaining('vượt quá giới hạn lưu trữ'),
-          statusCode: 502,
-        }),
-      );
+      try {
+        await expect(service.uploadImage('room-1', Buffer.from('data'))).rejects.toThrow(
+          expect.objectContaining({
+            code: 'IMAGE_UPLOAD_FAILED',
+            message: expect.stringContaining('vượt quá giới hạn lưu trữ'),
+            statusCode: 502,
+          }),
+        );
 
-      expect(mockDestroy).toHaveBeenCalledWith('co-space/rooms/room-1/too_long_url', {
-        resource_type: 'image',
-      });
+        expect(mockDestroy).toHaveBeenCalledWith('co-space/rooms/room-1/too_long_url', {
+          resource_type: 'image',
+        });
+        expect(pendingBackgroundTaskCount()).toBe(baselinePending + 1);
+        await expect(drainBackgroundTasks(20)).resolves.toBe(false);
+      } finally {
+        resolveDestroy({ result: 'ok' });
+      }
+
+      await expect(drainBackgroundTasks(1000)).resolves.toBe(true);
+      expect(pendingBackgroundTaskCount()).toBe(baselinePending);
     });
 
     it('destroys asset and rejects when public_id exceeds 191 characters', async () => {

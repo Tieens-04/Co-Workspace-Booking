@@ -849,3 +849,31 @@ test('integration and E2E fixtures never derive bookingCode from <8-hex UUID sli
 
   assert.deepEqual(violations, []);
 });
+
+test('server Dockerfile prunes devDependencies while keeping Prisma CLI in production dependencies (CWB-124)', async () => {
+  const repoRoot = path.resolve(__dirname, '..');
+  const serverPkg = JSON.parse(
+    await readFile(path.join(repoRoot, 'apps/server/package.json'), 'utf8'),
+  );
+  assert.ok(serverPkg.dependencies?.prisma, 'prisma must be in apps/server dependencies');
+  assert.equal(
+    serverPkg.dependencies.prisma,
+    serverPkg.dependencies['@prisma/client'],
+    'prisma version must match @prisma/client in apps/server dependencies',
+  );
+  assert.equal(
+    serverPkg.devDependencies?.prisma,
+    undefined,
+    'prisma must not stay in apps/server devDependencies',
+  );
+
+  const serverDockerfile = await readFile(path.join(repoRoot, 'apps/server/Dockerfile'), 'utf8');
+  const runnerIdx = serverDockerfile.indexOf('AS runner');
+  assert.notEqual(runnerIdx, -1, 'server Dockerfile must have a runner stage');
+  const builderStage = serverDockerfile.slice(0, runnerIdx);
+  assert.match(
+    builderStage,
+    /npm run build --workspace=@cospace\/server[\s\S]*npm ci --omit=dev[^\r\n]*--workspace=@cospace\/server --include-workspace-root=false[\s\S]*npm run db:generate --workspace=@cospace\/server/,
+    'builder stage must install production-only @cospace/server dependencies after build and regenerate Prisma client before runner',
+  );
+});

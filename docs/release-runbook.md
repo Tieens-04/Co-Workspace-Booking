@@ -25,7 +25,7 @@ Với cả hai phương án, đặt `CLIENT_URL=https://<domain>` cho CORS và l
 
 - `GET /health` và `GET /api/v1/health/liveness`: **liveness**, chỉ cho biết tiến trình còn sống, không phụ thuộc DB.
 - `GET /api/v1/health`: **readiness**, trả `503 SERVICE_UNAVAILABLE` khi DB mất kết nối (`database: "disconnected"`) hoặc khi tiến trình đang dừng (`shuttingDown: true`). Healthcheck của Dockerfile/Compose dùng endpoint này; `client` chỉ khởi động khi `server` ready.
-- Khi nhận `SIGTERM`/`SIGINT`: readiness chuyển 503 → ngừng nhận kết nối mới (đóng keep-alive rảnh) → chờ request đang xử lý → chờ tác vụ nền đã đăng ký (email xác nhận/hủy) → `prisma.$disconnect()`. Toàn bộ dùng chung hạn `SHUTDOWN_TIMEOUT_MS` (mặc định 20000, giới hạn 1000–120000); quá hạn thì đóng kết nối còn lại và thoát mã 1.
+- Khi nhận `SIGTERM`/`SIGINT`: readiness chuyển 503 → ngừng nhận kết nối mới (đóng keep-alive rảnh) → chờ request đang xử lý → chờ tác vụ nền đã đăng ký qua `trackBackgroundTask(...)` (email xác nhận/hủy, xóa ảnh Cloudinary sau cập nhật/dọn dẹp phòng) → `prisma.$disconnect()`. Toàn bộ dùng chung hạn `SHUTDOWN_TIMEOUT_MS` (mặc định 20000, giới hạn 1000–120000); quá hạn thì đóng kết nối còn lại và thoát mã 1.
 - Compose chạy `exec node dist/server.js` để Node là PID 1 và nhận được tín hiệu; `stop_grace_period: 30s` phải lớn hơn `SHUTDOWN_TIMEOUT_MS`.
 
 ### Log HTTP request (CWB-90)
