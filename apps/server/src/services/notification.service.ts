@@ -4,10 +4,14 @@ import type { ContactConfig } from '../config/contact.config.js';
 import { parseSmtpConfig, type NotificationConfig } from '../config/smtp.config.js';
 import { CLOSING_HOUR, OPENING_HOUR } from '../utils/booking-time.util.js';
 import { logEmailFailure } from '../utils/email-log.util.js';
+import { buildBookingIcs, sanitizeIcsFilename } from '../utils/ics.util.js';
 import type { BookingRoomUnavailableCause } from '../types/booking.type.js';
 export type { NotificationConfig } from '../config/smtp.config.js';
 
 export interface BaseBookingEmailPayload {
+  bookingId?: string;
+  sequence?: number;
+  dtStamp?: Date;
   recipientEmail: string;
   customerName: string;
   bookingCode: string;
@@ -135,6 +139,42 @@ export class NotificationService {
 
   private getContact(): ContactConfig {
     return this.contactConfig ?? ENV.CONTACT;
+  }
+
+  private buildBookingIcalEvent(
+    payload: BaseBookingEmailPayload,
+    method: 'REQUEST' | 'CANCEL',
+    operation: 'confirmation' | 'reschedule' | 'cancellation',
+  ): { filename: string; method: 'REQUEST' | 'CANCEL'; content: string } | undefined {
+    const bookingId = payload.bookingId?.trim();
+    if (!bookingId) return undefined;
+
+    try {
+      const contact = this.getContact();
+      const content = buildBookingIcs({
+        bookingId,
+        bookingCode: payload.bookingCode,
+        roomName: payload.roomName,
+        startTime: payload.startTime,
+        endTime: payload.endTime,
+        address: contact.address,
+        method,
+        sequence: payload.sequence ?? 0,
+        organizerEmail: contact.email,
+        organizerName: 'Co-Space Working',
+        attendeeEmail: payload.recipientEmail,
+        attendeeName: payload.customerName,
+        dtStamp: payload.dtStamp,
+      });
+      return {
+        filename: sanitizeIcsFilename(payload.bookingCode),
+        method,
+        content,
+      };
+    } catch (err: unknown) {
+      logEmailFailure(operation, payload.bookingCode, err);
+      return undefined;
+    }
   }
 
   private getOpeningHoursLabel(): string {
@@ -288,12 +328,15 @@ Tổng tiền: ${formattedAmount}
 ${this.renderContactFooterText()}
       `.trim();
 
+      const icalEvent = this.buildBookingIcalEvent(payload, 'REQUEST', 'confirmation');
+
       await this.transporter.sendMail({
         from: this.config.smtpFrom,
         to: payload.recipientEmail,
         subject: `[Co-Space] Xác nhận đặt phòng ${payload.bookingCode} - ${payload.roomName}`,
         text,
         html,
+        ...(icalEvent ? { icalEvent } : {}),
       });
 
       return true;
@@ -458,12 +501,15 @@ Lý do hủy: ${reasonDisplay}
 ${this.renderContactFooterText()}
       `.trim();
 
+      const icalEvent = this.buildBookingIcalEvent(payload, 'CANCEL', 'cancellation');
+
       await this.transporter.sendMail({
         from: this.config.smtpFrom,
         to: payload.recipientEmail,
         subject: `[Co-Space] Thông báo hủy đặt phòng ${payload.bookingCode}`,
         text,
         html,
+        ...(icalEvent ? { icalEvent } : {}),
       });
 
       return true;
@@ -514,12 +560,15 @@ Tổng tiền mới: ${formattedAmount}${reasonLine}
 ${this.renderContactFooterText()}
       `.trim();
 
+      const icalEvent = this.buildBookingIcalEvent(payload, 'REQUEST', 'reschedule');
+
       await this.transporter.sendMail({
         from: this.config.smtpFrom,
         to: payload.recipientEmail,
         subject: `[Co-Space] Xác nhận đổi lịch đặt phòng ${payload.bookingCode} - ${payload.roomName}`,
         text,
         html,
+        ...(icalEvent ? { icalEvent } : {}),
       });
 
       return true;

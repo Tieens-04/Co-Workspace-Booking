@@ -17,6 +17,7 @@ import { emailOutboxService, EmailOutboxService } from './email-outbox.service.j
 import { ENV } from '../config/env.config.js';
 import { AppError } from '../utils/error.util.js';
 import { paymentInstructionsFor } from '../utils/payment-instructions.util.js';
+import { buildBookingIcs, sanitizeIcsFilename } from '../utils/ics.util.js';
 import { MAX_CODE_RETRIES, runBookingCodeRetries } from '../utils/booking-code-retry.util.js';
 
 export { MAX_CODE_RETRIES };
@@ -128,6 +129,40 @@ export class BookingService {
       throw new AppError('BOOKING_NOT_FOUND', 'Không tìm thấy đặt phòng', 404);
     }
     return { ...booking, paymentInstructions: paymentInstructionsFor(booking, ENV.PAYMENT) };
+  }
+
+  async getBookingCalendarIcs(
+    userId: string,
+    id: string,
+    now: Date = new Date(),
+  ): Promise<{ filename: string; content: string }> {
+    const booking = await this.bookingRepo.findByIdForUser(userId, id, now);
+    if (!booking) {
+      throw new AppError('BOOKING_NOT_FOUND', 'Không tìm thấy đặt phòng', 404);
+    }
+    if (booking.status !== 'CONFIRMED') {
+      throw new AppError(
+        'BOOKING_STATE_CONFLICT',
+        'Chỉ có thể tải file lịch cho đơn đặt phòng đang được xác nhận',
+        409,
+      );
+    }
+    const sequence = await this.bookingRepo.countBookingReschedules(booking.id);
+    const content = buildBookingIcs({
+      bookingId: booking.id,
+      bookingCode: booking.bookingCode,
+      roomName: booking.room.name,
+      startTime: booking.startTime,
+      endTime: booking.endTime,
+      address: ENV.CONTACT.address,
+      method: 'PUBLISH',
+      sequence,
+      dtStamp: now,
+    });
+    return {
+      filename: sanitizeIcsFilename(booking.bookingCode),
+      content,
+    };
   }
 
   async cancelBooking(

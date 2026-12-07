@@ -23,6 +23,7 @@ import {
   emailVerificationRepository,
   VERIFICATION_TOKEN_TTL_MINUTES,
 } from '../repositories/email-verification.repository.js';
+import { countBookingReschedules } from '../repositories/audit.repository.js';
 
 /** Attempts before a message is parked as FAILED; an admin can requeue it. */
 export const EMAIL_MAX_ATTEMPTS = 5;
@@ -52,6 +53,7 @@ export interface ProcessResult {
 const outboxInclude = {
   booking: {
     select: {
+      id: true,
       bookingCode: true,
       status: true,
       startTime: true,
@@ -207,7 +209,10 @@ export class EmailOutboxService {
   ): Promise<boolean> {
     const { booking } = row;
     if (!booking) return false;
+    const bookingId = row.bookingId ?? booking.id;
     const base = {
+      bookingId,
+      dtStamp: now,
       recipientEmail: booking.user!.email,
       customerName: booking.user!.fullName,
       bookingCode: booking.bookingCode,
@@ -216,11 +221,14 @@ export class EmailOutboxService {
       endTime: booking.endTime,
     };
     switch (row.kind) {
-      case 'BOOKING_CONFIRMATION':
+      case 'BOOKING_CONFIRMATION': {
+        const rescheduleCount = await countBookingReschedules(bookingId, this.db);
         return this.notification.sendBookingConfirmation({
           ...base,
+          sequence: rescheduleCount,
           totalAmount: booking.totalAmount.toFixed(2),
         });
+      }
       case 'BOOKING_REMINDER':
         return this.notification.sendBookingReminder({
           ...base,
@@ -229,11 +237,11 @@ export class EmailOutboxService {
         });
       case 'BOOKING_RESCHEDULED': {
         let reason: string | null = null;
-        if (row.bookingId && typeof this.db.auditEvent?.findFirst === 'function') {
+        if (bookingId && typeof this.db.auditEvent?.findFirst === 'function') {
           const latestAudit = await this.db.auditEvent.findFirst({
             where: {
               entityType: 'BOOKING',
-              entityId: row.bookingId,
+              entityId: bookingId,
               action: 'BOOKING_RESCHEDULED',
             },
             orderBy: { sequence: 'desc' },
@@ -256,17 +264,22 @@ export class EmailOutboxService {
             }
           }
         }
+        const rescheduleCount = await countBookingReschedules(bookingId, this.db);
         return this.notification.sendBookingRescheduled({
           ...base,
+          sequence: Math.max(1, rescheduleCount),
           totalAmount: booking.totalAmount.toFixed(2),
           ...(reason ? { reason } : {}),
         });
       }
-      case 'BOOKING_CANCELLATION':
+      case 'BOOKING_CANCELLATION': {
+        const rescheduleCount = await countBookingReschedules(bookingId, this.db);
         return this.notification.sendBookingCancellation({
           ...base,
+          sequence: rescheduleCount + 1,
           reason: booking.cancellationReason,
         });
+      }
       case 'PAYMENT_RECEIPT':
         return this.notification.sendPaymentReceipt({
           ...base,
