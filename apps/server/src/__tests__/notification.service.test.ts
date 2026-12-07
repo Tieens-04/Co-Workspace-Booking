@@ -5,6 +5,7 @@ import {
   BookingConfirmationEmailPayload,
   BookingCancellationEmailPayload,
 } from '../services/notification.service.js';
+import * as icsUtil from '../utils/ics.util.js';
 
 describe('NotificationService (Unit)', () => {
   let mockSendMail: ReturnType<typeof vi.fn>;
@@ -424,6 +425,130 @@ describe('NotificationService (Unit)', () => {
       expect(mail.html).toContain('123 Nguyễn Huệ, Quận 1');
       expect(mail.html).not.toContain('Xem bản đồ');
       expect(mail.text).not.toContain('Bản đồ:');
+    });
+  });
+
+  describe('ICS calendar attachments (CWB-105)', () => {
+    const contact = {
+      address: '123 Nguyễn Huệ, Quận 1',
+      hotline: '028 3822 8899',
+      email: 'desk@cospace.example',
+      mapsUrl: null,
+    };
+
+    const baseBooking = {
+      bookingId: '11111111-1111-4111-8111-111111111111',
+      recipientEmail: 'customer@example.com',
+      customerName: 'Nguyen Van A',
+      bookingCode: 'CS-20261128-ICS1',
+      roomName: 'Phòng Họp Alpha, Tầng 2',
+      startTime: new Date('2026-11-29T02:00:00Z'),
+      endTime: new Date('2026-11-29T04:00:00Z'),
+    };
+
+    it('attaches icalEvent on confirm (REQUEST seq 0), reschedule (REQUEST seq 2), and cancel (CANCEL seq 3)', async () => {
+      const service = new NotificationService(
+        { smtpUser: 'test-user', smtpPass: 'test-pass' },
+        contact,
+      );
+
+      await service.sendBookingConfirmation({
+        ...baseBooking,
+        sequence: 0,
+        dtStamp: new Date('2026-11-28T07:30:00Z'),
+        totalAmount: '200000',
+      });
+      await service.sendBookingRescheduled({
+        ...baseBooking,
+        sequence: 2,
+        totalAmount: '200000',
+        reason: 'Đổi giờ',
+      });
+      await service.sendBookingCancellation({
+        ...baseBooking,
+        sequence: 3,
+        reason: 'Bận đột xuất',
+      });
+
+      expect(mockSendMail).toHaveBeenCalledTimes(3);
+      const [confirmMail, rescheduleMail, cancelMail] = mockSendMail.mock.calls.map(([m]) => m);
+
+      expect(confirmMail.attachments).toBeUndefined();
+      expect(confirmMail.icalEvent).toMatchObject({
+        filename: 'CS-20261128-ICS1.ics',
+        method: 'REQUEST',
+      });
+      expect(confirmMail.icalEvent.content).toContain(
+        'UID:booking-11111111-1111-4111-8111-111111111111@co-space.local',
+      );
+      expect(confirmMail.icalEvent.content).toContain('DTSTAMP:20261128T073000Z');
+      expect(confirmMail.icalEvent.content).toContain('SEQUENCE:0');
+      expect(confirmMail.icalEvent.content).toContain('TZID:Asia/Ho_Chi_Minh');
+
+      expect(rescheduleMail.icalEvent).toMatchObject({
+        filename: 'CS-20261128-ICS1.ics',
+        method: 'REQUEST',
+      });
+      expect(rescheduleMail.icalEvent.content).toContain('SEQUENCE:2');
+      expect(rescheduleMail.icalEvent.content).toContain('STATUS:CONFIRMED');
+
+      expect(cancelMail.icalEvent).toMatchObject({
+        filename: 'CS-20261128-ICS1.ics',
+        method: 'CANCEL',
+      });
+      expect(cancelMail.icalEvent.content).toContain('SEQUENCE:3');
+      expect(cancelMail.icalEvent.content).toContain('STATUS:CANCELLED');
+    });
+
+    it('does not attach icalEvent to reminder, payment receipt, or room unavailable emails', async () => {
+      const service = new NotificationService(
+        { smtpUser: 'test-user', smtpPass: 'test-pass' },
+        contact,
+      );
+
+      await service.sendBookingReminder({ ...baseBooking, totalAmount: '200000', isPaid: false });
+      await service.sendPaymentReceipt({
+        ...baseBooking,
+        totalAmount: '200000',
+        paymentMethod: 'CASH',
+        paidAt: new Date('2026-11-28T09:00:00Z'),
+      });
+      await service.sendBookingRoomUnavailable({
+        ...baseBooking,
+        totalAmount: '200000',
+        isPaid: false,
+        cause: 'ROOM_MAINTENANCE',
+        reason: 'Bảo trì',
+      });
+
+      expect(mockSendMail).toHaveBeenCalledTimes(3);
+      for (const [mail] of mockSendMail.mock.calls) {
+        expect(mail.icalEvent).toBeUndefined();
+      }
+    });
+
+    it('still sends email normally when ICS generation throws (AC4)', async () => {
+      const service = new NotificationService(
+        { smtpUser: 'test-user', smtpPass: 'test-pass' },
+        contact,
+      );
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.spyOn(icsUtil, 'buildBookingIcs').mockImplementation(() => {
+        throw new Error('ICS generation failed');
+      });
+
+      const ok = await service.sendBookingConfirmation({
+        ...baseBooking,
+        sequence: 0,
+        totalAmount: '200000',
+      });
+
+      expect(ok).toBe(true);
+      expect(mockSendMail).toHaveBeenCalledTimes(1);
+      const [mail] = mockSendMail.mock.calls[0];
+      expect(mail.icalEvent).toBeUndefined();
+      expect(mail.html).toContain('CS-20261128-ICS1');
+      expect(errSpy).toHaveBeenCalled();
     });
   });
 });

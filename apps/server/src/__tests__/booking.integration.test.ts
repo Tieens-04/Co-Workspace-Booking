@@ -9,6 +9,7 @@ import { TestAccounts } from './support/test-accounts.js';
 import { nextUnusedBookingCode, testBookingCode } from './support/test-booking-code.js';
 import * as bookingCodeUtil from '../utils/booking-code.util.js';
 import { ENV } from '../config/env.config.js';
+import { createBookingRateLimiter } from '../middlewares/rate-limit.middleware.js';
 
 describe('Booking API Integration Tests (Real MySQL Database & Transactions)', () => {
   // These scenarios reuse one customer for many upcoming bookings (overlap, code collisions,
@@ -816,6 +817,137 @@ describe('Booking API Integration Tests (Real MySQL Database & Transactions)', (
         }
       } finally {
         vi.useRealTimers();
+      }
+    });
+  });
+
+  describe('GET /api/v1/bookings/:id/calendar.ics (CWB-105)', () => {
+    it('downloads RFC 5545 .ics for owner CONFIRMED booking, increments SEQUENCE on reschedule, and rejects 401/403/404/409', async () => {
+      createBookingRateLimiter.resetKey(`user:${testUserId}`);
+      const start = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+      start.setUTCHours(2, 0, 0, 0); // 09:00 Vietnam
+      const end = new Date(start.getTime() + 2 * 60 * 60 * 1000);
+
+      const createRes = await request(app)
+        .post('/api/v1/bookings')
+        .set('Authorization', `Bearer ${customerToken}`)
+        .send({
+          roomId: availableRoomId,
+          startTime: start.toISOString(),
+          endTime: end.toISOString(),
+          note: 'PRIVATE_NOTE_SHOULD_NOT_BE_IN_ICS',
+        });
+      expect(createRes.status).toBe(201);
+      const bookingId = createRes.body.data.id as string;
+      const bookingCode = createRes.body.data.bookingCode as string;
+
+      const guestRes = await request(app)
+        .post('/api/v1/admin/bookings/guest')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          roomId: availableRoomId,
+          startTime: new Date(start.getTime() + 24 * 60 * 60 * 1000).toISOString(),
+          endTime: new Date(end.getTime() + 24 * 60 * 60 * 1000).toISOString(),
+          guestName: 'Khách Lẻ ICS',
+          guestPhone: '0901234567',
+        });
+      expect(guestRes.status).toBe(201);
+      const guestBookingId = guestRes.body.data.id as string;
+
+      try {
+        // 401 unauthenticated & 403 ADMIN
+        expect((await request(app).get(`/api/v1/bookings/${bookingId}/calendar.ics`)).status).toBe(
+          401,
+        );
+        expect(
+          (
+            await request(app)
+              .get(`/api/v1/bookings/${bookingId}/calendar.ics`)
+              .set('Authorization', `Bearer ${adminToken}`)
+          ).status,
+        ).toBe(403);
+
+        // 400 invalid UUID & 404 non-existent UUID
+        const invalidIdRes = await request(app)
+          .get('/api/v1/bookings/not-a-uuid/calendar.ics')
+          .set('Authorization', `Bearer ${customerToken}`);
+        expect(invalidIdRes.status).toBe(400);
+
+        const missingUuidRes = await request(app)
+          .get('/api/v1/bookings/00000000-0000-4000-8000-000000000099/calendar.ics')
+          .set('Authorization', `Bearer ${customerToken}`);
+        expect(missingUuidRes.status).toBe(404);
+        expect(missingUuidRes.body.code).toBe('BOOKING_NOT_FOUND');
+
+        // 404 IDOR (other customer) & guest booking
+        const idorRes = await request(app)
+          .get(`/api/v1/bookings/${bookingId}/calendar.ics`)
+          .set('Authorization', `Bearer ${customer2Token}`);
+        expect(idorRes.status).toBe(404);
+        expect(idorRes.body.code).toBe('BOOKING_NOT_FOUND');
+
+        const guestDownloadRes = await request(app)
+          .get(`/api/v1/bookings/${guestBookingId}/calendar.ics`)
+          .set('Authorization', `Bearer ${customerToken}`);
+        expect(guestDownloadRes.status).toBe(404);
+
+        // 200 owner CONFIRMED
+        const okRes = await request(app)
+          .get(`/api/v1/bookings/${bookingId}/calendar.ics`)
+          .set('Authorization', `Bearer ${customerToken}`);
+        expect(okRes.status).toBe(200);
+        expect(okRes.headers['content-type']).toContain('text/calendar');
+        expect(okRes.headers['content-disposition']).toBe(
+          `attachment; filename="${bookingCode}.ics"`,
+        );
+        expect(okRes.headers['cache-control']).toBe('no-store');
+        const unfolded = okRes.text.replace(/\r\n /g, '');
+        expect(unfolded).toContain('METHOD:PUBLISH');
+        expect(unfolded).toContain('TZID:Asia/Ho_Chi_Minh');
+        expect(unfolded).toContain(`UID:booking-${bookingId}@co-space.local`);
+        expect(unfolded).toContain('SEQUENCE:0');
+        expect(unfolded).toContain(bookingCode);
+        expect(unfolded).not.toContain('PRIVATE_NOTE_SHOULD_NOT_BE_IN_ICS');
+
+        // Reschedule increments SEQUENCE to 1
+        const newStart = new Date(start.getTime() + 60 * 60 * 1000);
+        const newEnd = new Date(end.getTime() + 60 * 60 * 1000);
+        const rescheduleRes = await request(app)
+          .patch(`/api/v1/bookings/${bookingId}`)
+          .set('Authorization', `Bearer ${customerToken}`)
+          .send({
+            startTime: newStart.toISOString(),
+            endTime: newEnd.toISOString(),
+          });
+        expect(rescheduleRes.status).toBe(200);
+
+        const afterRescheduleRes = await request(app)
+          .get(`/api/v1/bookings/${bookingId}/calendar.ics`)
+          .set('Authorization', `Bearer ${customerToken}`);
+        expect(afterRescheduleRes.status).toBe(200);
+        expect(afterRescheduleRes.text.replace(/\r\n /g, '')).toContain('SEQUENCE:1');
+
+        // Cancel -> 409 BOOKING_STATE_CONFLICT
+        const cancelRes = await request(app)
+          .patch(`/api/v1/bookings/${bookingId}/cancel`)
+          .set('Authorization', `Bearer ${customerToken}`);
+        expect(cancelRes.status).toBe(200);
+
+        const cancelledDownloadRes = await request(app)
+          .get(`/api/v1/bookings/${bookingId}/calendar.ics`)
+          .set('Authorization', `Bearer ${customerToken}`);
+        expect(cancelledDownloadRes.status).toBe(409);
+        expect(cancelledDownloadRes.body.code).toBe('BOOKING_STATE_CONFLICT');
+      } finally {
+        await prisma.emailOutbox.deleteMany({
+          where: { bookingId: { in: [bookingId, guestBookingId] } },
+        });
+        await prisma.auditEvent.deleteMany({
+          where: { entityType: 'BOOKING', entityId: { in: [bookingId, guestBookingId] } },
+        });
+        await prisma.booking.deleteMany({
+          where: { id: { in: [bookingId, guestBookingId] } },
+        });
       }
     });
   });

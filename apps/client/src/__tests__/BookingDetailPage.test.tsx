@@ -14,6 +14,7 @@ import { createMockJwt } from './test-utils';
 vi.mock('../services/booking.api', () => ({
   bookingApi: {
     getBookingById: vi.fn(),
+    downloadBookingIcs: vi.fn(),
     cancelBooking: vi.fn(),
     rescheduleBooking: vi.fn(),
   },
@@ -91,6 +92,7 @@ const mockDetailResponse = (data: BookingResult): GetBookingDetailResponse => ({
 describe('BookingDetailPage', () => {
   beforeEach(() => {
     vi.mocked(bookingApi.getBookingById).mockReset();
+    vi.mocked(bookingApi.downloadBookingIcs).mockReset();
     vi.mocked(bookingApi.cancelBooking).mockReset();
     vi.mocked(bookingApi.rescheduleBooking).mockReset();
     localStorage.clear();
@@ -1741,6 +1743,48 @@ describe('BookingDetailPage', () => {
         }),
       ).toBeInTheDocument();
       expect(document.title).toBe('Chi tiết đặt phòng · Co-Space');
+    });
+  });
+
+  describe('Add to calendar menu (CWB-105)', () => {
+    it('shows "Thêm vào lịch" when CONFIRMED and downloads .ics on click', async () => {
+      const user = userEvent.setup();
+      const blob = new Blob(['BEGIN:VCALENDAR'], { type: 'text/calendar' });
+      vi.mocked(bookingApi.getBookingById).mockResolvedValue(mockDetailResponse(mockDetailData));
+      vi.mocked(bookingApi.downloadBookingIcs).mockResolvedValue(blob);
+
+      const originalCreateObjectURL = URL.createObjectURL;
+      const originalRevokeObjectURL = URL.revokeObjectURL;
+      URL.createObjectURL = vi.fn().mockReturnValue('blob:mock-ics');
+      URL.revokeObjectURL = vi.fn();
+
+      try {
+        renderComponent();
+        const trigger = await screen.findByTestId('add-to-calendar-btn');
+        await user.click(trigger);
+
+        const gcalLink = await screen.findByTestId('add-to-google-calendar-link');
+        expect(gcalLink.getAttribute('href')).toContain('ctz=Asia%2FHo_Chi_Minh');
+
+        await user.click(screen.getByTestId('download-ics-item'));
+        expect(bookingApi.downloadBookingIcs).toHaveBeenCalledWith(
+          validBookingId,
+          expect.any(AbortSignal),
+        );
+      } finally {
+        URL.createObjectURL = originalCreateObjectURL;
+        URL.revokeObjectURL = originalRevokeObjectURL;
+      }
+    });
+
+    it('hides "Thêm vào lịch" when booking is CANCELLED', async () => {
+      vi.mocked(bookingApi.getBookingById).mockResolvedValue(
+        mockDetailResponse({ ...mockDetailData, status: 'CANCELLED' }),
+      );
+
+      renderComponent();
+      expect(await screen.findByTestId('booking-detail-card')).toBeInTheDocument();
+      expect(screen.queryByTestId('add-to-calendar-btn')).not.toBeInTheDocument();
     });
   });
 });

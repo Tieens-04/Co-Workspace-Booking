@@ -2,12 +2,20 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ReportExport } from '../components/admin/bookings/ReportExport';
-import { adminReportApi, saveBlob } from '../services/admin-report.api';
+import { adminReportApi } from '../services/admin-report.api';
+import { saveBlob } from '../utils/blob';
 
 vi.mock('../services/admin-report.api', () => ({
   adminReportApi: { download: vi.fn() },
-  saveBlob: vi.fn(),
 }));
+
+vi.mock('../utils/blob', async () => {
+  const actual = await vi.importActual<typeof import('../utils/blob')>('../utils/blob');
+  return {
+    ...actual,
+    saveBlob: vi.fn(),
+  };
+});
 
 const setDates = (start: string, end: string) => {
   fireEvent.change(screen.getByLabelText('Từ ngày'), { target: { value: start } });

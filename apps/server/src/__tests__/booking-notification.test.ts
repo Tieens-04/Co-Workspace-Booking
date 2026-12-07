@@ -66,6 +66,9 @@ describe('Booking notification triggers (outbox)', () => {
     outbox = { kick: vi.fn<() => void>() };
     mockBookingRepo = {
       createBooking: vi.fn().mockResolvedValue(mockBooking),
+      findManyAndCountForUser: vi.fn(),
+      findByIdForUser: vi.fn(),
+      countBookingReschedules: vi.fn().mockResolvedValue(0),
       cancelBooking: vi.fn().mockResolvedValue({
         ...mockBooking,
         status: BookingStatus.CANCELLED,

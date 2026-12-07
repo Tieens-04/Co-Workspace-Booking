@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {
   MemoryRouter,
   Route,
@@ -9,6 +10,8 @@ import {
   useLocation,
 } from 'react-router-dom';
 import { BookingConfirmationPage } from '../pages/BookingConfirmationPage';
+import { bookingApi } from '../services/booking.api';
+import * as blobUtils from '../utils/blob';
 import { isValidBookingResult } from '../utils/history';
 import { CustomerRoute } from '../components/RouteGuard';
 import { BookingResult } from '../types/booking';
@@ -603,6 +606,43 @@ describe('BookingConfirmationPage', () => {
         screen.getByRole('heading', { level: 1, name: 'Không tìm thấy thông tin đặt phòng' }),
       ).toBeInTheDocument();
       expect(document.title).toBe('Xác nhận đặt phòng · Co-Space');
+    });
+  });
+
+  describe('Add to calendar menu (CWB-105)', () => {
+    it('renders "Thêm vào lịch" with Google Calendar link and downloads .ics for CONFIRMED booking', async () => {
+      const user = userEvent.setup();
+      const blob = new Blob(['BEGIN:VCALENDAR'], { type: 'text/calendar' });
+      const downloadSpy = vi.spyOn(bookingApi, 'downloadBookingIcs').mockResolvedValue(blob);
+      const saveSpy = vi.spyOn(blobUtils, 'saveBlob').mockImplementation(() => {});
+
+      renderComponent({ booking: mockBookingResult, customerId: 'customer-1' });
+
+      const trigger = screen.getByTestId('add-to-calendar-btn');
+      expect(trigger).toHaveTextContent('Thêm vào lịch');
+
+      await user.click(trigger);
+
+      const gcalLink = await screen.findByTestId('add-to-google-calendar-link');
+      expect(gcalLink).toHaveAttribute('target', '_blank');
+      expect(gcalLink).toHaveAttribute('rel', 'noopener noreferrer');
+      expect(gcalLink.getAttribute('href')).toContain('calendar.google.com/calendar/render');
+      expect(gcalLink.getAttribute('href')).toContain('ctz=Asia%2FHo_Chi_Minh');
+
+      const downloadItem = screen.getByTestId('download-ics-item');
+      await user.click(downloadItem);
+
+      expect(downloadSpy).toHaveBeenCalledWith('booking-res-123', expect.any(AbortSignal));
+      expect(saveSpy).toHaveBeenCalledWith(blob, 'CS-20261025-ABCD.ics');
+    });
+
+    it('hides "Thêm vào lịch" when booking status is not CONFIRMED', () => {
+      renderComponent({
+        booking: { ...mockBookingResult, status: 'CANCELLED' },
+        customerId: 'customer-1',
+      });
+
+      expect(screen.queryByTestId('add-to-calendar-btn')).not.toBeInTheDocument();
     });
   });
 });
