@@ -119,7 +119,7 @@ describe('RegisterPage', () => {
 
     await user.type(screen.getByLabelText(/Họ và tên/i), 'Nguyen Van A');
     await user.type(screen.getByLabelText(/^Email/i), 'test@example.com');
-    await user.type(screen.getByLabelText(/^Mật khẩu/i), 'Password123');
+    await user.type(screen.getByLabelText(/^Mật khẩu/i), 'SecurePass123!');
     await user.type(screen.getByLabelText(/^Xác nhận mật khẩu/i), 'DifferentPassword');
     await user.click(screen.getByRole('checkbox', { name: /Tôi đồng ý với/i }));
 
@@ -221,8 +221,8 @@ describe('RegisterPage', () => {
 
     await user.type(screen.getByLabelText(/Họ và tên/i), 'Nguyen Van A');
     await user.type(screen.getByLabelText(/^Email/i), 'existing@example.com');
-    await user.type(screen.getByLabelText(/^Mật khẩu/i), 'Password123');
-    await user.type(screen.getByLabelText(/^Xác nhận mật khẩu/i), 'Password123');
+    await user.type(screen.getByLabelText(/^Mật khẩu/i), 'SecurePass123!');
+    await user.type(screen.getByLabelText(/^Xác nhận mật khẩu/i), 'SecurePass123!');
     await user.click(screen.getByRole('checkbox', { name: /Tôi đồng ý với/i }));
 
     await user.click(screen.getByRole('button', { name: /^Đăng ký$/i }));
@@ -257,8 +257,8 @@ describe('RegisterPage', () => {
     const user = userEvent.setup();
     await user.type(screen.getByLabelText(/Họ và tên/i), 'Nguyen Van A');
     await user.type(screen.getByLabelText(/^Email/i), 'new@example.com');
-    await user.type(screen.getByLabelText(/^Mật khẩu/i), 'Password123');
-    await user.type(screen.getByLabelText(/^Xác nhận mật khẩu/i), 'Password123');
+    await user.type(screen.getByLabelText(/^Mật khẩu/i), 'SecurePass123!');
+    await user.type(screen.getByLabelText(/^Xác nhận mật khẩu/i), 'SecurePass123!');
     await user.click(screen.getByRole('checkbox', { name: /Tôi đồng ý với/i }));
     await user.click(screen.getByRole('button', { name: /^Đăng ký$/i }));
 
@@ -297,8 +297,8 @@ describe('RegisterPage', () => {
 
     await user.type(screen.getByLabelText(/Họ và tên/i), 'Nguyen Van A');
     await user.type(screen.getByLabelText(/^Email/i), 'valid@example.com');
-    await user.type(screen.getByLabelText(/^Mật khẩu/i), 'Password123');
-    await user.type(screen.getByLabelText(/^Xác nhận mật khẩu/i), 'Password123');
+    await user.type(screen.getByLabelText(/^Mật khẩu/i), 'SecurePass123!');
+    await user.type(screen.getByLabelText(/^Xác nhận mật khẩu/i), 'SecurePass123!');
     await user.click(screen.getByRole('checkbox', { name: /Tôi đồng ý với/i }));
 
     await user.click(screen.getByRole('button', { name: /^Đăng ký$/i }));
@@ -320,8 +320,8 @@ describe('RegisterPage', () => {
 
     await user.type(screen.getByLabelText(/Họ và tên/i), 'Nguyen Van A');
     await user.type(screen.getByLabelText(/^Email/i), 'test@example.com');
-    await user.type(screen.getByLabelText(/^Mật khẩu/i), 'Password123');
-    await user.type(screen.getByLabelText(/^Xác nhận mật khẩu/i), 'Password123');
+    await user.type(screen.getByLabelText(/^Mật khẩu/i), 'SecurePass123!');
+    await user.type(screen.getByLabelText(/^Xác nhận mật khẩu/i), 'SecurePass123!');
     await user.click(screen.getByRole('checkbox', { name: /Tôi đồng ý với/i }));
 
     const submitBtn = screen.getByRole('button', { name: /^Đăng ký$/i });
@@ -369,5 +369,58 @@ describe('RegisterPage', () => {
 
     await user.click(togglePassBtn);
     expect(passwordInput).toHaveAttribute('type', 'password');
+  });
+
+  it('shows live password strength indicator, blocks weak/common/email-local passwords inline, and accepts Unicode passphrases (CWB-106)', async () => {
+    vi.mocked(authApi.register).mockResolvedValueOnce({
+      success: true,
+      message: 'OK',
+      data: {
+        id: 'u-passphrase',
+        email: 'minhanh@example.com',
+        fullName: 'Minh Anh',
+        phoneNumber: null,
+        role: 'CUSTOMER',
+        emailVerifiedAt: null,
+      },
+    });
+    renderComponent();
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText(/Họ và tên/i), 'Minh Anh');
+    await user.type(screen.getByLabelText(/^Email/i), 'minhanh@example.com');
+    await user.click(screen.getByRole('checkbox', { name: /Tôi đồng ý với/i }));
+
+    const passwordInput = screen.getByLabelText(/^Mật khẩu/i);
+    const confirmInput = screen.getByLabelText(/^Xác nhận mật khẩu/i);
+
+    await user.type(passwordInput, '12345678');
+    await user.type(confirmInput, '12345678');
+    expect(screen.getByTestId('password-strength-meter')).toHaveAttribute('data-strength', 'weak');
+    await user.click(screen.getByRole('button', { name: /^Đăng ký$/i }));
+    expect(document.getElementById('reg-password-error')).toHaveTextContent(/phổ biến/i);
+    expect(authApi.register).not.toHaveBeenCalled();
+
+    await user.clear(passwordInput);
+    await user.clear(confirmInput);
+    await user.type(passwordInput, 'MyMinhAnh2026!');
+    await user.type(confirmInput, 'MyMinhAnh2026!');
+    expect(screen.getByTestId('password-strength-meter')).toHaveAttribute('data-strength', 'weak');
+    await user.click(screen.getByRole('button', { name: /^Đăng ký$/i }));
+    expect(document.getElementById('reg-password-error')).toHaveTextContent(/email/i);
+    expect(authApi.register).not.toHaveBeenCalled();
+
+    await user.clear(passwordInput);
+    await user.clear(confirmInput);
+    await user.type(passwordInput, 'cà phê sữa đá buổi sáng');
+    await user.type(confirmInput, 'cà phê sữa đá buổi sáng');
+    expect(screen.getByTestId('password-strength-meter')).toHaveAttribute(
+      'data-strength',
+      'strong',
+    );
+    await user.click(screen.getByRole('button', { name: /^Đăng ký$/i }));
+    await waitFor(() => {
+      expect(authApi.register).toHaveBeenCalledTimes(1);
+    });
   });
 });

@@ -74,20 +74,29 @@ describe('Admin bootstrap (CWB-59)', () => {
   });
 
   it.each([
-    [{ ...env, ADMIN_BOOTSTRAP_PASSWORD: 'short' }, 'password'],
-    [{ ...env, ADMIN_BOOTSTRAP_EMAIL: 'not-an-email' }, 'email'],
-    [{ ...env, ADMIN_BOOTSTRAP_FULL_NAME: '  ' }, 'fullName'],
-    [{ ADMIN_BOOTSTRAP_EMAIL: env.ADMIN_BOOTSTRAP_EMAIL }, 'password'],
-  ])('rejects invalid input without echoing submitted values (%#)', async (input, field) => {
-    const users = makeStore();
+    [{ ...env, ADMIN_BOOTSTRAP_PASSWORD: 'short' }, 'password', 'short'],
+    [{ ...env, ADMIN_BOOTSTRAP_PASSWORD: 'qwerty123' }, 'password', 'qwerty123'],
+    [{ ...env, ADMIN_BOOTSTRAP_PASSWORD: '11111111' }, 'password', '11111111'],
+    [{ ...env, ADMIN_BOOTSTRAP_PASSWORD: 'MyOps.Admin2026!' }, 'password', 'MyOps.Admin2026!'],
+    [{ ...env, ADMIN_BOOTSTRAP_EMAIL: 'not-an-email' }, 'email', 'not-an-email'],
+    [{ ...env, ADMIN_BOOTSTRAP_FULL_NAME: '  ' }, 'fullName', ''],
+    [{ ADMIN_BOOTSTRAP_EMAIL: env.ADMIN_BOOTSTRAP_EMAIL }, 'password', ''],
+  ])(
+    'rejects invalid input without echoing submitted values (%#)',
+    async (input, field, secret) => {
+      const users = makeStore();
 
-    const error = await bootstrapAdmin(input, users, fakeHash).catch((err: unknown) => err);
+      const error = await bootstrapAdmin(input, users, fakeHash).catch((err: unknown) => err);
 
-    expect(error).toBeInstanceOf(AdminBootstrapError);
-    expect((error as Error).message).toContain(field);
-    expect((error as Error).message).not.toContain('short');
-    expect((error as Error).message).not.toContain(PASSWORD);
-    expect(users.findUnique).not.toHaveBeenCalled();
-    expect(users.create).not.toHaveBeenCalled();
-  });
+      expect(error).toBeInstanceOf(AdminBootstrapError);
+      expect((error as Error).message).toContain(field);
+      if (secret) {
+        expect((error as Error).message).not.toContain(secret);
+      }
+      expect((error as Error).message).not.toContain(PASSWORD);
+      expect((error as Error).message).not.toContain('ops.admin');
+      expect(users.findUnique).not.toHaveBeenCalled();
+      expect(users.create).not.toHaveBeenCalled();
+    },
+  );
 });

@@ -115,8 +115,69 @@ describe('Password reset pages (CWB-64)', () => {
     await user.type(screen.getByLabelText('Nhập lại mật khẩu mới'), 'Different456!');
     await user.click(screen.getByRole('button', { name: 'Đặt lại mật khẩu' }));
 
-    expect(screen.getByText('Mật khẩu xác nhận không khớp.')).toBeInTheDocument();
+    expect(document.getElementById('reset-confirm-password-error')).toHaveTextContent(
+      'Mật khẩu xác nhận không khớp',
+    );
     expect(authApi.resetPassword).not.toHaveBeenCalled();
+  });
+
+  it('shows strength meter, blocks weak passwords inline, and maps server VALIDATION_ERROR details to newPassword field (CWB-106)', async () => {
+    const user = userEvent.setup();
+    renderAt(`/reset-password?token=${TOKEN}`);
+
+    const newInput = screen.getByLabelText('Mật khẩu mới');
+    const confirmInput = screen.getByLabelText('Nhập lại mật khẩu mới');
+
+    await user.type(newInput, 'password123');
+    await user.type(confirmInput, 'password123');
+    expect(screen.getByTestId('password-strength-meter')).toHaveAttribute('data-strength', 'weak');
+    await user.click(screen.getByRole('button', { name: 'Đặt lại mật khẩu' }));
+    expect(document.getElementById('reset-new-password-error')).toHaveTextContent(/phổ biến/i);
+    expect(authApi.resetPassword).not.toHaveBeenCalled();
+
+    vi.mocked(authApi.resetPassword).mockRejectedValueOnce({
+      response: {
+        status: 400,
+        data: {
+          code: 'VALIDATION_ERROR',
+          message: 'Dữ liệu đầu vào không hợp lệ',
+          details: [
+            {
+              field: 'newPassword',
+              message: 'Mật khẩu không được trùng hoặc chứa phần tên email của bạn',
+            },
+          ],
+        },
+      },
+    });
+    await user.clear(newInput);
+    await user.clear(confirmInput);
+    await user.type(newInput, 'cà phê sữa đá buổi sáng');
+    await user.type(confirmInput, 'cà phê sữa đá buổi sáng');
+    expect(screen.getByTestId('password-strength-meter')).toHaveAttribute(
+      'data-strength',
+      'strong',
+    );
+    await user.click(screen.getByRole('button', { name: 'Đặt lại mật khẩu' }));
+
+    expect(
+      await screen.findByText('Mật khẩu không được trùng hoặc chứa phần tên email của bạn'),
+    ).toBeInTheDocument();
+    expect(document.getElementById('reset-new-password-error')).toHaveTextContent(/email/i);
+
+    // Non-rendered VALIDATION_ERROR field falls back to general AuthNotice instead of swallowing error (R1-02)
+    vi.mocked(authApi.resetPassword).mockRejectedValueOnce({
+      response: {
+        status: 400,
+        data: {
+          code: 'VALIDATION_ERROR',
+          message: 'Liên kết đặt lại không hợp lệ',
+          details: [{ field: 'token', message: 'Liên kết đặt lại mật khẩu không hợp lệ' }],
+        },
+      },
+    });
+    await user.click(screen.getByRole('button', { name: 'Đặt lại mật khẩu' }));
+    expect(await screen.findByText('Liên kết đặt lại không hợp lệ')).toBeInTheDocument();
   });
 
   it.each(['/reset-password', '/reset-password?token=short'])(

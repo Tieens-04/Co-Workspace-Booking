@@ -270,19 +270,19 @@ describe('Auth Integration & Unit Tests', () => {
 
     it('should accept passwords at boundary lengths (8 chars and 72 bytes)', async () => {
       await resetRegisterLimit();
-      // Boundary 8 chars
+      // Boundary 8 chars (non-common, non-repeated)
       const res1 = await request(app)
         .post('/api/v1/auth/register')
         .send({
           email: `${testPrefix}_boundary8@example.com`,
-          password: '12345678',
+          password: 'k7m9p2q4',
           fullName: 'Boundary 8',
           acceptedTerms: true,
         });
       expect(res1.status).toBe(201);
 
-      // Boundary 72 bytes
-      const password72 = 'x'.repeat(72);
+      // Boundary 72 bytes (non-repeated)
+      const password72 = 'xy'.repeat(36);
       const res2 = await request(app)
         .post('/api/v1/auth/register')
         .send({
@@ -292,6 +292,57 @@ describe('Auth Integration & Unit Tests', () => {
           acceptedTerms: true,
         });
       expect(res2.status).toBe(201);
+    });
+
+    it('rejects common, repeated-char, and email-local passwords on register while allowing Unicode passphrases and legacy login (CWB-106)', async () => {
+      await resetRegisterLimit();
+      const localEmail = `${testPrefix}_alice@example.com`;
+
+      for (const badPassword of ['12345678', 'password', '11111111', `My${testPrefix}_alice9!`]) {
+        const res = await request(app).post('/api/v1/auth/register').send({
+          email: localEmail,
+          password: badPassword,
+          fullName: 'Weak Reg',
+          acceptedTerms: true,
+        });
+        expect(res.status).toBe(400);
+        expect(res.body.code).toBe('VALIDATION_ERROR');
+        expect(res.body.details).toEqual([
+          expect.objectContaining({ field: 'password', message: expect.any(String) }),
+        ]);
+        expect(res.body.details[0].message).not.toContain(badPassword);
+        expect(JSON.stringify(res.body)).not.toContain(localEmail);
+      }
+      expect(await prisma.user.findUnique({ where: { email: localEmail } })).toBeNull();
+
+      // Unicode passphrase succeeds without complexity rules
+      const unicodePassphrase = 'cà phê sữa đá buổi sáng';
+      const passphraseRes = await request(app).post('/api/v1/auth/register').send({
+        email: localEmail,
+        password: unicodePassphrase,
+        fullName: 'Passphrase User',
+        acceptedTerms: true,
+      });
+      expect(passphraseRes.status).toBe(201);
+      const passphraseLogin = await request(app)
+        .post('/api/v1/auth/login')
+        .send({ email: localEmail, password: unicodePassphrase });
+      expect(passphraseLogin.status).toBe(200);
+
+      // Legacy user with pre-existing weak password is not locked out
+      const legacyEmail = `${testPrefix}_legacy@example.com`;
+      await prisma.user.create({
+        data: {
+          email: legacyEmail,
+          passwordHash: await hashPassword('12345678'),
+          fullName: 'Legacy Customer',
+          role: Role.CUSTOMER,
+        },
+      });
+      const legacyLogin = await request(app)
+        .post('/api/v1/auth/login')
+        .send({ email: legacyEmail, password: '12345678' });
+      expect(legacyLogin.status).toBe(200);
     });
   });
 

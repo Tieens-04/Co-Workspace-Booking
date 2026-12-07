@@ -179,11 +179,17 @@ describe('Account self-service /api/v1/me (CWB-63, real MySQL)', () => {
   });
 
   it.each([
-    [{ currentPassword: password, newPassword: 'short' }],
-    [{ currentPassword: password, newPassword: password }],
-    [{ currentPassword: password, newPassword: 'x'.repeat(73) }],
-    [{ currentPassword: password, newPassword: 'NewPassword456!', role: 'ADMIN' }],
-  ])('validates the new password %#', async (body) => {
+    { body: { currentPassword: password, newPassword: 'short' }, field: 'newPassword' },
+    { body: { currentPassword: password, newPassword: '12345678' }, field: 'newPassword' },
+    { body: { currentPassword: password, newPassword: 'password' }, field: 'newPassword' },
+    { body: { currentPassword: password, newPassword: 'aaaaaaaa' }, field: 'newPassword' },
+    { body: { currentPassword: password, newPassword: password }, field: 'newPassword' },
+    { body: { currentPassword: password, newPassword: 'x'.repeat(73) }, field: 'newPassword' },
+    {
+      body: { currentPassword: password, newPassword: 'NewPassword456!', role: 'ADMIN' },
+      field: '',
+    },
+  ])('validates the new password %#', async ({ body, field }) => {
     const { token } = await createUser();
     const res = await request(app)
       .post('/api/v1/me/password')
@@ -191,6 +197,84 @@ describe('Account self-service /api/v1/me (CWB-63, real MySQL)', () => {
       .send(body);
     expect(res.status).toBe(400);
     expect(res.body.code).toBe('VALIDATION_ERROR');
+    expect(res.body.details).toEqual([expect.objectContaining({ field })]);
+  });
+
+  it('rejects email-local newPassword without altering hash or tokenVersion, accepts Unicode passphrase, and lets legacy accounts upgrade (CWB-106)', async () => {
+    const shortTag = randomUUID().slice(0, 8);
+    const customEmail = `alice_${shortTag}@example.com`;
+    createdEmails.push(customEmail);
+    const customUser = await prisma.user.create({
+      data: {
+        email: customEmail,
+        passwordHash: await hashPassword(password),
+        fullName: 'Alice Test',
+        role: Role.CUSTOMER,
+      },
+    });
+    const customToken = generateToken({ sub: customUser.id, role: customUser.role });
+    const initialHash = customUser.passwordHash;
+
+    // 1. Wrong current password still returns INVALID_CURRENT_PASSWORD even if newPassword contains email local part
+    const wrongCurrentRes = await request(app)
+      .post('/api/v1/me/password')
+      .set('Authorization', `Bearer ${customToken}`)
+      .send({ currentPassword: 'WrongPassword!', newPassword: `My_alice_${shortTag}_Pass!` });
+    expect(wrongCurrentRes.status).toBe(400);
+    expect(wrongCurrentRes.body.code).toBe('INVALID_CURRENT_PASSWORD');
+    await changePasswordRateLimiter.resetKey(`user:${customUser.id}`);
+
+    // 2. Valid current password + email-local newPassword -> 400 VALIDATION_ERROR (6x must NOT burn wrong-password lockout)
+    const emailWeakPass = `My_alice_${shortTag}_99!`;
+    for (let i = 0; i < 6; i++) {
+      const weakRes = await request(app)
+        .post('/api/v1/me/password')
+        .set('Authorization', `Bearer ${customToken}`)
+        .send({ currentPassword: password, newPassword: emailWeakPass });
+      expect(weakRes.status).toBe(400);
+      expect(weakRes.body.code).toBe('VALIDATION_ERROR');
+      expect(weakRes.body.details).toEqual([
+        expect.objectContaining({
+          field: 'newPassword',
+          message: expect.stringContaining('email'),
+        }),
+      ]);
+      expect(JSON.stringify(weakRes.body)).not.toContain(emailWeakPass);
+      expect(JSON.stringify(weakRes.body)).not.toContain(customEmail);
+    }
+    const unchanged = await prisma.user.findUniqueOrThrow({ where: { id: customUser.id } });
+    expect(unchanged.passwordHash).toBe(initialHash);
+    expect(unchanged.tokenVersion).toBe(0);
+
+    // 3. Unicode passphrase succeeds without complexity requirements
+    const passphrase = 'cà phê sữa đá buổi sáng';
+    const okRes = await request(app)
+      .post('/api/v1/me/password')
+      .set('Authorization', `Bearer ${customToken}`)
+      .send({ currentPassword: password, newPassword: passphrase });
+    expect(okRes.status).toBe(200);
+    const loginPassphrase = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: customEmail, password: passphrase });
+    expect(loginPassphrase.status).toBe(200);
+
+    // 4. Legacy user with '12345678' can upgrade to a policy-compliant password
+    const legacyEmail = `legacy_${shortTag}@example.com`;
+    createdEmails.push(legacyEmail);
+    const legacyUser = await prisma.user.create({
+      data: {
+        email: legacyEmail,
+        passwordHash: await hashPassword('12345678'),
+        fullName: 'Legacy User',
+        role: Role.CUSTOMER,
+      },
+    });
+    const legacyToken = generateToken({ sub: legacyUser.id, role: legacyUser.role });
+    const upgradeRes = await request(app)
+      .post('/api/v1/me/password')
+      .set('Authorization', `Bearer ${legacyToken}`)
+      .send({ currentPassword: '12345678', newPassword: 'UpgradedStrong49!' });
+    expect(upgradeRes.status).toBe(200);
   });
 
   it('rate limits repeated wrong current passwords per account (429 after 5 failures)', async () => {
