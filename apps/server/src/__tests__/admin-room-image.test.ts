@@ -5,6 +5,7 @@ import app from '../app.js';
 import { generateToken } from '../utils/jwt.util.js';
 import { roomRepository, RoomDetailRecord } from '../repositories/room.repository.js';
 import { cloudinaryMediaService } from '../services/cloudinary-media.service.js';
+import { AppError } from '../utils/error.util.js';
 import { RoomImageService } from '../services/room-image.service.js';
 
 // Prevent real DB access during unit tests
@@ -156,6 +157,86 @@ describe('Room Image Upload - Service & HTTP API', () => {
         'co-space/rooms/room-1/img1',
       ]);
       expect(roomRepository.appendImages).not.toHaveBeenCalled();
+    });
+
+    it('rejects before uploading to Cloudinary when existing room images plus files exceed MAX_ROOM_IMAGE_FILES', async () => {
+      const existingEight = Array.from({ length: 8 }, (_, idx) => ({
+        id: `img-${idx + 1}`,
+        imageUrl: `https://images.example.com/${idx + 1}.jpg`,
+        isPrimary: idx === 0,
+        createdAt: new Date('2026-01-01T10:00:00Z'),
+      }));
+      vi.mocked(roomRepository.findById).mockResolvedValueOnce(
+        mockRoomFixture({ images: existingEight }),
+      );
+
+      const service = new RoomImageService(roomRepository, cloudinaryMediaService);
+      const threeFiles = Array(3).fill({
+        buffer: validJpegBuffer,
+        mimetype: 'image/jpeg',
+      } as Express.Multer.File);
+
+      await expect(service.uploadRoomImages(roomId1, threeFiles)).rejects.toMatchObject({
+        code: 'VALIDATION_ERROR',
+        statusCode: 400,
+        message: 'Mỗi phòng chỉ được có tối đa 10 ảnh',
+      });
+      expect(cloudinaryMediaService.uploadImage).not.toHaveBeenCalled();
+      expect(roomRepository.appendImages).not.toHaveBeenCalled();
+    });
+
+    it('accepts upload when existing room images plus files equal MAX_ROOM_IMAGE_FILES (10)', async () => {
+      const existingEight = Array.from({ length: 8 }, (_, idx) => ({
+        id: `img-${idx + 1}`,
+        imageUrl: `https://images.example.com/${idx + 1}.jpg`,
+        isPrimary: idx === 0,
+        createdAt: new Date('2026-01-01T10:00:00Z'),
+      }));
+      vi.mocked(roomRepository.findById).mockResolvedValueOnce(
+        mockRoomFixture({ images: existingEight }),
+      );
+
+      const service = new RoomImageService(roomRepository, cloudinaryMediaService);
+      const twoFiles = [
+        { buffer: validJpegBuffer, mimetype: 'image/jpeg' } as Express.Multer.File,
+        { buffer: validPngBuffer, mimetype: 'image/png' } as Express.Multer.File,
+      ];
+
+      await expect(service.uploadRoomImages(roomId1, twoFiles)).resolves.toMatchObject({
+        id: roomId1,
+      });
+      expect(cloudinaryMediaService.uploadImage).toHaveBeenCalledTimes(2);
+      expect(roomRepository.appendImages).toHaveBeenCalledTimes(1);
+    });
+
+    it('cleans up uploaded assets when repository appendImages rejects due to concurrent total image limit', async () => {
+      vi.mocked(cloudinaryMediaService.uploadImage)
+        .mockResolvedValueOnce({
+          imageUrl: 'https://res.cloudinary.com/img1.jpg',
+          publicId: 'co-space/rooms/room-1/race1',
+        })
+        .mockResolvedValueOnce({
+          imageUrl: 'https://res.cloudinary.com/img2.jpg',
+          publicId: 'co-space/rooms/room-1/race2',
+        });
+      vi.mocked(roomRepository.appendImages).mockRejectedValueOnce(
+        new AppError('VALIDATION_ERROR', 'Mỗi phòng chỉ được có tối đa 10 ảnh', 400),
+      );
+
+      const service = new RoomImageService(roomRepository, cloudinaryMediaService);
+      const files = [
+        { buffer: validJpegBuffer, mimetype: 'image/jpeg' } as Express.Multer.File,
+        { buffer: validPngBuffer, mimetype: 'image/png' } as Express.Multer.File,
+      ];
+
+      await expect(service.uploadRoomImages(roomId1, files)).rejects.toMatchObject({
+        code: 'VALIDATION_ERROR',
+        statusCode: 400,
+      });
+      expect(cloudinaryMediaService.destroyManyImages).toHaveBeenCalledWith([
+        'co-space/rooms/room-1/race1',
+        'co-space/rooms/room-1/race2',
+      ]);
     });
 
     it('cleans up all batch uploaded assets when database appendImages transaction fails', async () => {

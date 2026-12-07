@@ -5,6 +5,12 @@ import app from '../app.js';
 import { generateToken } from '../utils/jwt.util.js';
 import { roomRepository, RoomDetailRecord } from '../repositories/room.repository.js';
 import { AppError } from '../utils/error.util.js';
+import { cloudinaryMediaService } from '../services/cloudinary-media.service.js';
+import {
+  drainBackgroundTasks,
+  pendingBackgroundTaskCount,
+} from '../utils/background-tasks.util.js';
+import { MAX_ROOM_IMAGE_FILES } from '../utils/image-signature.util.js';
 
 // Prevent real DB access during unit tests
 vi.mock('../utils/prisma.util.js', () => ({ default: {}, prisma: {} }));
@@ -70,6 +76,7 @@ describe('Admin Room Management API (/api/v1/admin/rooms)', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -450,6 +457,85 @@ describe('Admin Room Management API (/api/v1/admin/rooms)', () => {
       expect(res.body.code).toBe('VALIDATION_ERROR');
     });
 
+    it('accepts MAX_ROOM_IMAGE_FILES images and rejects more than MAX_ROOM_IMAGE_FILES on POST', async () => {
+      const tenImages = Array.from({ length: MAX_ROOM_IMAGE_FILES }, (_, i) => ({
+        imageUrl: `https://example.com/img-${i + 1}.jpg`,
+        isPrimary: i === 0,
+      }));
+      const okRes = await request(app)
+        .post('/api/v1/admin/rooms')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          name: 'Ten Images Room',
+          capacity: 4,
+          pricePerHour: '100.00',
+          images: tenImages,
+        });
+      expect(okRes.status).toBe(201);
+
+      const elevenImages = [
+        ...tenImages,
+        { imageUrl: 'https://example.com/img-11.jpg', isPrimary: false },
+      ];
+      const failRes = await request(app)
+        .post('/api/v1/admin/rooms')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          name: 'Eleven Images Room',
+          capacity: 4,
+          pricePerHour: '100.00',
+          images: elevenImages,
+        });
+      expect(failRes.status).toBe(400);
+      expect(failRes.body.code).toBe('VALIDATION_ERROR');
+      expect(failRes.body.details).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            field: 'images',
+            message: `Mỗi phòng chỉ được có tối đa ${MAX_ROOM_IMAGE_FILES} ảnh`,
+          }),
+        ]),
+      );
+      expect(roomRepository.createWithRelations).toHaveBeenCalledTimes(1);
+    });
+
+    it('allows http:// outside production, rejects http:// in production, and allows https:// in production on POST', async () => {
+      const devRes = await request(app)
+        .post('/api/v1/admin/rooms')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          name: 'Dev HTTP Room',
+          capacity: 4,
+          pricePerHour: '100.00',
+          images: [{ imageUrl: 'http://example.com/dev.jpg', isPrimary: true }],
+        });
+      expect(devRes.status).toBe(201);
+
+      vi.stubEnv('NODE_ENV', 'production');
+      const prodHttpRes = await request(app)
+        .post('/api/v1/admin/rooms')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          name: 'Prod HTTP Room',
+          capacity: 4,
+          pricePerHour: '100.00',
+          images: [{ imageUrl: 'http://example.com/prod.jpg', isPrimary: true }],
+        });
+      expect(prodHttpRes.status).toBe(400);
+      expect(prodHttpRes.body.code).toBe('VALIDATION_ERROR');
+
+      const prodHttpsRes = await request(app)
+        .post('/api/v1/admin/rooms')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          name: 'Prod HTTPS Room',
+          capacity: 4,
+          pricePerHour: '100.00',
+          images: [{ imageUrl: 'https://example.com/prod.jpg', isPrimary: true }],
+        });
+      expect(prodHttpsRes.status).toBe(201);
+    });
+
     it('rejects duplicate image URLs', async () => {
       const res = await request(app)
         .post('/api/v1/admin/rooms')
@@ -593,6 +679,107 @@ describe('Admin Room Management API (/api/v1/admin/rooms)', () => {
         images: [],
         auditActor: { id: 'admin-uuid-1', role: Role.ADMIN },
       });
+    });
+
+    it('accepts MAX_ROOM_IMAGE_FILES images and rejects more than MAX_ROOM_IMAGE_FILES on PATCH', async () => {
+      const tenImages = Array.from({ length: MAX_ROOM_IMAGE_FILES }, (_, i) => ({
+        imageUrl: `https://example.com/patch-${i + 1}.jpg`,
+        isPrimary: i === 0,
+      }));
+      const okRes = await request(app)
+        .patch(`/api/v1/admin/rooms/${roomId1}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ images: tenImages });
+      expect(okRes.status).toBe(200);
+
+      const elevenImages = [
+        ...tenImages,
+        { imageUrl: 'https://example.com/patch-11.jpg', isPrimary: false },
+      ];
+      const failRes = await request(app)
+        .patch(`/api/v1/admin/rooms/${roomId1}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ images: elevenImages });
+      expect(failRes.status).toBe(400);
+      expect(failRes.body.code).toBe('VALIDATION_ERROR');
+      expect(roomRepository.updateWithRelations).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects http:// image URLs in production on PATCH while accepting https://', async () => {
+      vi.stubEnv('NODE_ENV', 'production');
+      const failRes = await request(app)
+        .patch(`/api/v1/admin/rooms/${roomId1}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ images: [{ imageUrl: 'http://example.com/legacy.jpg', isPrimary: true }] });
+      expect(failRes.status).toBe(400);
+      expect(failRes.body.code).toBe('VALIDATION_ERROR');
+
+      const okRes = await request(app)
+        .patch(`/api/v1/admin/rooms/${roomId1}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ images: [{ imageUrl: 'HTTPS://example.com/secure.jpg', isPrimary: true }] });
+      expect(okRes.status).toBe(200);
+    });
+
+    it('tracks Cloudinary image cleanup in background tasks for graceful shutdown', async () => {
+      let resolveCleanup!: () => void;
+      const cleanupGate = new Promise<void>((resolve) => {
+        resolveCleanup = resolve;
+      });
+      const baselinePending = pendingBackgroundTaskCount();
+
+      vi.mocked(roomRepository.updateWithRelations).mockResolvedValueOnce({
+        record: mockRoomFixture({ images: [] }),
+        removedPublicIds: ['co-space/rooms/room-1/removed-1'],
+      });
+      const destroySpy = vi
+        .spyOn(cloudinaryMediaService, 'destroyManyImages')
+        .mockReturnValueOnce(cleanupGate);
+
+      try {
+        const res = await request(app)
+          .patch(`/api/v1/admin/rooms/${roomId1}`)
+          .set('Authorization', `Bearer ${adminToken}`)
+          .send({ images: [] });
+
+        expect(res.status).toBe(200);
+        expect(destroySpy).toHaveBeenCalledWith(['co-space/rooms/room-1/removed-1']);
+        expect(pendingBackgroundTaskCount()).toBe(baselinePending + 1);
+
+        // Should still be pending before resolving cleanupGate
+        await expect(drainBackgroundTasks(20)).resolves.toBe(false);
+        expect(pendingBackgroundTaskCount()).toBe(baselinePending + 1);
+      } finally {
+        resolveCleanup();
+      }
+
+      await expect(drainBackgroundTasks(1000)).resolves.toBe(true);
+      expect(pendingBackgroundTaskCount()).toBe(baselinePending);
+    });
+
+    it('swallows cleanup rejections inside tracked background task without breaking updateRoom', async () => {
+      const baselinePending = pendingBackgroundTaskCount();
+      const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.mocked(roomRepository.updateWithRelations).mockResolvedValueOnce({
+        record: mockRoomFixture({ images: [] }),
+        removedPublicIds: ['co-space/rooms/room-1/removed-err'],
+      });
+      vi.spyOn(cloudinaryMediaService, 'destroyManyImages').mockRejectedValueOnce(
+        new Error('Cloudinary timeout'),
+      );
+
+      const res = await request(app)
+        .patch(`/api/v1/admin/rooms/${roomId1}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ images: [] });
+
+      expect(res.status).toBe(200);
+      await expect(drainBackgroundTasks(1000)).resolves.toBe(true);
+      expect(pendingBackgroundTaskCount()).toBe(baselinePending);
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        'Failed to cleanup removed room images:',
+        'Cloudinary timeout',
+      );
     });
 
     it.each([0, '0', '0.00', -10, '-10.00', 'not-a-number', '10.555', 100000000])(
