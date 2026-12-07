@@ -424,7 +424,7 @@ Các endpoint dành riêng cho vai trò `ADMIN` phục vụ quản trị danh s�
   - `capacity` (bắt buộc): Số nguyên dương $\ge 1$ và $\le 2,147,483,647$ (MySQL `INT`).
   - `pricePerHour` (bắt buộc): Số hoặc chuỗi số thập phân không âm với tối đa 2 chữ số thập phân, không vượt quá giới hạn `DECIMAL(10,2)` (`99,999,999.99`). Chuẩn hóa thành chuỗi 2 chữ số thập phân khi lưu và trả về.
   - `amenityIds` (tùy chọn, mặc định `[]`): Mảng UUID tiện ích không trùng lặp. Toàn bộ tiện ích phải tồn tại trong cơ sở dữ liệu.
-  - `images` (tùy chọn, mặc định `[]`): Mảng các đối tượng `{ imageUrl, isPrimary }`. `imageUrl` là URL HTTP/HTTPS hợp lệ $\le 500$ ký tự, không trùng lặp URL. Nếu mảng có phần tử, bắt buộc phải có **đúng 1 ảnh** có `isPrimary: true`. Phòng không có ảnh (`images: []`) vẫn hợp lệ.
+  - `images` (tùy chọn, mặc định `[]`): Mảng các đối tượng `{ imageUrl, isPrimary }`, tối đa `MAX_ROOM_IMAGE_FILES` (**10 ảnh/phòng**). `imageUrl` là URL $\le 500$ ký tự, không trùng lặp URL; môi trường `production` bắt buộc `https://`, các môi trường khác chấp nhận `http://` hoặc `https://`. Nếu mảng có phần tử, bắt buộc phải có **đúng 1 ảnh** có `isPrimary: true`. Phòng không có ảnh (`images: []`) vẫn hợp lệ.
   - _Chặn Mass Assignment_: Schema sử dụng `.strict()`, từ chối bất kỳ trường lạ nào như `status`, `id`, `createdAt`, `updatedAt`. Phòng mới tạo luôn có trạng thái mặc định là `AVAILABLE`.
 - **Transaction & Đồng bộ dữ liệu**:
   - Thực thi trong một Database Transaction duy nhất.
@@ -443,7 +443,7 @@ Các endpoint dành riêng cho vai trò `ADMIN` phục vụ quản trị danh s�
   - `acknowledgeFutureBookings` (tùy chọn, boolean, mặc định `false`): Cờ xác nhận rõ ràng của Admin cho phép chuyển sang `MAINTENANCE` khi phòng có booking đang diễn ra hoặc sắp tới. Tên trường được giữ để tương thích API.
   - Quy tắc Partial Update & Quan hệ:
     - Các trường scalar hoặc relation bị bỏ qua (omitted) thì giữ nguyên dữ liệu hiện tại.
-    - Nếu gửi `amenityIds` hoặc `images`, mảng mới sẽ **thay thế toàn bộ** tập hợp hiện tại của phòng. Gửi mảng rỗng `[]` sẽ xóa toàn bộ liên kết tiện ích hoặc ảnh tương ứng. Nếu cập nhật danh sách ảnh loại bỏ ảnh Cloudinary cũ, hệ thống tự động xóa tài nguyên tương ứng trên Cloudinary sau khi commit transaction thành công.
+    - Nếu gửi `amenityIds` hoặc `images`, mảng mới sẽ **thay thế toàn bộ** tập hợp hiện tại của phòng (giới hạn tối đa 10 ảnh/phòng và yêu cầu `https://` ở `production`). Gửi mảng rỗng `[]` sẽ xóa toàn bộ liên kết tiện ích hoặc ảnh tương ứng. Nếu cập nhật danh sách ảnh loại bỏ ảnh Cloudinary cũ, hệ thống tự động đưa tác vụ xóa tài nguyên tương ứng trên Cloudinary vào `trackBackgroundTask(...)` sau khi commit transaction thành công để graceful shutdown chờ hoàn tất.
   - **Quy tắc chuyển trạng thái Bảo trì & Cảnh báo booking chưa kết thúc (CWB-52)**:
     - Khóa hàng MySQL `SELECT id, name, status, price_per_hour FROM rooms WHERE id = ? FOR UPDATE` trong transaction để đảm bảo tính tuần tự.
     - Khi chuyển từ `AVAILABLE` sang `MAINTENANCE`: Kiểm tra booking theo `BLOCKING_BOOKING_STATUSES` (hiện tại là `CONFIRMED`) có `endTime > now`, với `now` được chụp sau khi lấy khóa phòng. Bao gồm booking đang diễn ra và sắp tới; `startTime == now` vẫn được tính, `endTime == now` không còn được tính. Booking `CANCELLED`, `COMPLETED`, `NO_SHOW` không tham gia cảnh báo.
@@ -463,17 +463,17 @@ Các endpoint dành riêng cho vai trò `ADMIN` phục vụ quản trị danh s�
 - **Path Parameter**: `id` là UUID hợp lệ của phòng.
 - **Request Format (`multipart/form-data`)**:
   - Field name: `images` (tải lên 1 hoặc nhiều file ảnh).
-  - Giới hạn: Tối đa 10 files mỗi lần gửi, dung lượng tối đa 5MB mỗi file.
+  - Giới hạn: Tối đa 10 files mỗi lần gửi và **tổng tối đa 10 ảnh đang lưu trên mỗi phòng** (`existing + files <= MAX_ROOM_IMAGE_FILES`), dung lượng tối đa 5MB mỗi file.
   - Định dạng hỗ trợ: JPEG (`image/jpeg`, `image/jpg`), PNG (`image/png`), WebP (`image/webp`).
-  - Kiểm tra an toàn kép (Dual Validation): Multer filter kiểm tra MIME type và Service kiểm tra **Magic Bytes (File Signature)** chống giả mạo đuôi mở rộng.
+  - Kiểm tra an toàn kép (Dual Validation): Multer filter kiểm tra MIME type và Service kiểm tra **Magic Bytes (File Signature)** chống giả mạo đuôi mở rộng, đồng thời kiểm tra tổng ảnh hiện có của phòng trước khi upload Cloudinary.
 - **Lưu trữ & Transaction**:
   - Upload tuần tự từng ảnh lên Cloudinary tại folder `co-space/rooms/<roomId>`.
-  - Khóa hàng MySQL `SELECT id FROM rooms WHERE id = ? FOR UPDATE` trong Prisma transaction để chống race condition khi bổ sung ảnh đồng thời.
+  - Khóa hàng MySQL `SELECT id FROM rooms WHERE id = ? FOR UPDATE` trong Prisma transaction và tái kiểm tra tổng ảnh `existingImages.length + images.length <= 10` trước khi insert để chống race condition khi bổ sung ảnh đồng thời.
   - Lưu bản ghi vào bảng `room_images` với `room_id`, `image_url` (`secure_url`), `public_id`, `is_primary`. Nếu phòng chưa có ảnh, file đầu tiên được tự động đánh dấu là `is_primary: true`.
   - Bảo mật dữ liệu: Public API response (`RoomDetailDto`) chỉ trả về `id`, `imageUrl`, `isPrimary` và **tuyệt đối không bao giờ để lộ `public_id`**.
-  - Cơ chế Rollback bù (Compensating Cleanup): Nếu lưu database thất bại hoặc request lỗi giữa chừng, hệ thống tự động gọi dọn dẹp các asset vừa upload lên Cloudinary (best-effort với cơ chế log sanitized khi nhà cung cấp xảy ra lỗi) để tránh lưu trữ file mồ côi.
+  - Cơ chế Rollback bù (Compensating Cleanup): Nếu lưu database thất bại (bao gồm vượt quá giới hạn 10 ảnh/phòng khi race) hoặc request lỗi giữa chừng, hệ thống tự động gọi dọn dẹp các asset vừa upload lên Cloudinary (best-effort với cơ chế log sanitized khi nhà cung cấp xảy ra lỗi) để tránh lưu trữ file mồ côi.
 - **Xử lý lỗi**:
-  - `400 VALIDATION_ERROR`: Thiếu file upload, sai định dạng file hoặc sai magic bytes.
+  - `400 VALIDATION_ERROR`: Thiếu file upload, vượt quá tổng số 10 ảnh/phòng, sai định dạng file hoặc sai magic bytes.
   - `404 ROOM_NOT_FOUND`: Nếu phòng không tồn tại.
   - `413 FILE_TOO_LARGE`: Nếu bất kỳ file nào vượt quá 5MB.
 - **Phản hồi `201 Created`**: Trả về `RoomDetail` hoàn chỉnh chứa danh sách ảnh đã được cập nhật.
