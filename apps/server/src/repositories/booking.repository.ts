@@ -34,7 +34,12 @@ import {
 } from '../utils/booking-time.util.js';
 import { getDayBounds } from '../utils/room-availability.util.js';
 import { AppError } from '../utils/error.util.js';
-import { AuditAction, AuditActor, recordAuditEvent } from './audit.repository.js';
+import {
+  AuditAction,
+  AuditActor,
+  countBookingReschedules as countBookingReschedulesAudit,
+  recordAuditEvent,
+} from './audit.repository.js';
 import { enqueueBookingEmail } from './email-outbox.repository.js';
 import { accountDeletedError, accountLockedError } from './user.repository.js';
 import { BookingIdempotency, idempotencyKeyReused } from '../utils/idempotency.util.js';
@@ -627,6 +632,7 @@ export interface BookingRepositoryContract {
     now: Date,
   ): Promise<[number, BookingResponseDto[]]>;
   findByIdForUser(userId: string, id: string, now?: Date): Promise<BookingResponseDto | null>;
+  countBookingReschedules(bookingId: string): Promise<number>;
   cancelBooking(
     userId: string,
     id: string,
@@ -966,6 +972,10 @@ export class BookingRepository
 
     const closures = await loadOverlappingClosuresForConfirmed(prisma, [record], now);
     return mapBookingRecordToDto(record, closures, now);
+  }
+
+  async countBookingReschedules(bookingId: string): Promise<number> {
+    return countBookingReschedulesAudit(bookingId);
   }
 
   async cancelBooking(

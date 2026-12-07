@@ -307,6 +307,7 @@ describe('Booking History & Detail Unit Tests (/api/v1/bookings)', () => {
         createBooking: vi.fn(),
         findManyAndCountForUser: vi.fn().mockResolvedValue([0, []]),
         findByIdForUser: vi.fn().mockResolvedValue(null),
+        countBookingReschedules: vi.fn().mockResolvedValue(0),
         cancelBooking: vi.fn(),
         rescheduleBooking: vi.fn(),
       };
@@ -320,6 +321,27 @@ describe('Booking History & Detail Unit Tests (/api/v1/bookings)', () => {
         { page: 1, limit: 10, view: 'UPCOMING' },
         fixedNow,
       );
+    });
+
+    it('uses a single now clock across findByIdForUser and ICS DTSTAMP in getBookingCalendarIcs', async () => {
+      const mockRepo = {
+        createBooking: vi.fn(),
+        findManyAndCountForUser: vi.fn().mockResolvedValue([0, []]),
+        findByIdForUser: vi.fn().mockResolvedValue(mockBookingFixture()),
+        countBookingReschedules: vi.fn().mockResolvedValue(2),
+        cancelBooking: vi.fn(),
+        rescheduleBooking: vi.fn(),
+      };
+      const service = new BookingService(mockRepo);
+      const fixedNow = new Date('2026-10-25T08:00:00.000Z');
+
+      const result = await service.getBookingCalendarIcs(customerSub, validBookingId, fixedNow);
+
+      expect(mockRepo.findByIdForUser).toHaveBeenCalledWith(customerSub, validBookingId, fixedNow);
+      expect(mockRepo.countBookingReschedules).toHaveBeenCalledWith(validBookingId);
+      const unfolded = result.content.replace(/\r\n /g, '');
+      expect(unfolded).toContain('DTSTAMP:20261025T080000Z');
+      expect(unfolded).toContain('SEQUENCE:2');
     });
   });
 

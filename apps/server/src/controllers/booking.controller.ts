@@ -52,6 +52,20 @@ export class BookingController {
     }
   };
 
+  getBookingCalendarIcs = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const userId = req.user!.sub;
+      const { id } = req.params;
+      const { filename, content } = await this.service.getBookingCalendarIcs(userId, id);
+      res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).send(content);
+    } catch (err) {
+      return next(err);
+    }
+  };
+
   cancelBooking = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const userId = req.user!.sub;

@@ -15,6 +15,7 @@ import { Notice } from '../components/booking/Notice';
 import { CopyCodeButton } from '../components/booking/CopyCodeButton';
 import { PaymentInstructions } from '../components/booking/PaymentInstructions';
 import { BookingTimeRange } from '../components/booking/BookingTimeRange';
+import { AddToCalendarMenu } from '../components/booking/AddToCalendarMenu';
 import { SuccessMark } from '../components/motion/SuccessMark';
 import { usePageTitle } from '../hooks/usePageTitle';
 
@@ -339,6 +340,7 @@ export const BookingConfirmationPage: React.FC = () => {
                 </section>
 
                 <nav className="grid gap-2" aria-label="Thao tác tiếp theo">
+                  <AddToCalendarMenu booking={booking} className="w-full justify-between" />
                   {booking.id && (
                     <Button asChild className="w-full justify-between">
                       <Link

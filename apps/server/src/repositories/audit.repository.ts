@@ -98,3 +98,25 @@ export async function listAuditEvents(filter: AuditEventFilter) {
     },
   };
 }
+
+type AuditEventCountClient = {
+  auditEvent?: {
+    count?: typeof prisma.auditEvent.count;
+  };
+};
+
+export async function countBookingReschedules(
+  bookingId: string | null | undefined,
+  db: AuditEventCountClient = prisma,
+): Promise<number> {
+  if (!bookingId || typeof db.auditEvent?.count !== 'function') {
+    return 0;
+  }
+  return db.auditEvent.count({
+    where: {
+      entityType: 'BOOKING',
+      entityId: bookingId,
+      action: 'BOOKING_RESCHEDULED',
+    },
+  });
+}

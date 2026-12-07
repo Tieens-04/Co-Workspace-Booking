@@ -269,6 +269,7 @@ describe('Customer Booking Cancellation Unit Tests (PATCH /api/v1/bookings/:id/c
         createBooking: vi.fn(),
         findManyAndCountForUser: vi.fn(),
         findByIdForUser: vi.fn(),
+        countBookingReschedules: vi.fn(),
         cancelBooking: vi
           .fn()
           .mockResolvedValue(mockBookingFixture({ status: BookingStatus.CANCELLED })),
@@ -288,6 +289,7 @@ describe('Customer Booking Cancellation Unit Tests (PATCH /api/v1/bookings/:id/c
         createBooking: vi.fn(),
         findManyAndCountForUser: vi.fn(),
         findByIdForUser: vi.fn(),
+        countBookingReschedules: vi.fn(),
         cancelBooking: vi
           .fn()
           .mockResolvedValue(mockBookingFixture({ status: BookingStatus.CANCELLED })),
@@ -307,6 +309,7 @@ describe('Customer Booking Cancellation Unit Tests (PATCH /api/v1/bookings/:id/c
         createBooking: vi.fn(),
         findManyAndCountForUser: vi.fn(),
         findByIdForUser: vi.fn(),
+        countBookingReschedules: vi.fn(),
         cancelBooking: vi
           .fn()
           .mockResolvedValue(mockBookingFixture({ status: BookingStatus.CANCELLED })),

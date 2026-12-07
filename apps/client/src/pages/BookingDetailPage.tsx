@@ -29,6 +29,7 @@ import { BookingTimeRange } from '../components/booking/BookingTimeRange';
 import { formatVietnamDateTime } from '../components/booking/formatBookingTime';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { PaymentInstructions } from '../components/booking/PaymentInstructions';
+import { AddToCalendarMenu } from '../components/booking/AddToCalendarMenu';
 
 const UUID_REGEX = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
@@ -579,6 +580,8 @@ export const BookingDetailPage: React.FC = () => {
                   )}
 
                   <div className="flex flex-wrap items-center gap-3">
+                    <AddToCalendarMenu booking={effectiveBooking} />
+
                     <Button
                       type="button"
                       variant="outline"

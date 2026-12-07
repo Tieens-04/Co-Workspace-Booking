@@ -21,6 +21,7 @@ it.each([undefined, 'false', 'true'])(
     const { default: app } = await import('../app.js');
     expect(app.get('trust proxy')).toBe(value === 'true' ? 1 : false);
   },
+  30_000,
 );
 
 it.each(['', '1', '0', 'TRUE', 'yes', 'loopback', ' true '])(

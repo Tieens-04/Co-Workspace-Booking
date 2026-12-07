@@ -24,6 +24,12 @@ const router = Router();
 
 router.get('/', validateQuery(getBookingsQuerySchema), bookingController.getBookings);
 router.get(
+  '/:id/calendar.ics',
+  validateParams(getBookingByIdParamsSchema),
+  validateQuery(getBookingByIdQuerySchema),
+  bookingController.getBookingCalendarIcs,
+);
+router.get(
   '/:id',
   validateParams(getBookingByIdParamsSchema),
   validateQuery(getBookingByIdQuerySchema),
