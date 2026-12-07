@@ -214,7 +214,7 @@ describe('Register/Login HTTP regressions (mocked repository, real bcrypt/JWT)',
     },
   );
 
-  it.each(['12345678', 'a'.repeat(72), 'é'.repeat(36)])(
+  it.each(['k7m9p2q4', 'ab'.repeat(36), 'éè'.repeat(18)])(
     'accepts register password boundaries',
     async (password) => {
       expect(
@@ -226,6 +226,46 @@ describe('Register/Login HTTP regressions (mocked repository, real bcrypt/JWT)',
       ).toBe(201);
     },
   );
+
+  it.each([
+    { password: '12345678', expected: 'phổ biến' },
+    { password: 'password', expected: 'phổ biến' },
+    { password: 'Password123', expected: 'phổ biến' },
+    { password: '11111111', expected: 'lặp lại' },
+    { password: 'éééééééé', expected: 'lặp lại' },
+    { password: 'customer@example.com', expected: 'email' },
+    { password: 'MyCustomer99!', expected: 'email' },
+  ])(
+    'rejects weak register password ($password) with field error and no persistence',
+    async ({ password, expected }) => {
+      const res = await request(app)
+        .post('/api/v1/auth/register')
+        .send({ ...registration, password });
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('VALIDATION_ERROR');
+      expect(res.body.details).toEqual([
+        expect.objectContaining({ field: 'password', message: expect.stringContaining(expected) }),
+      ]);
+      expect(res.body.details[0].message).not.toContain(password);
+      expect(JSON.stringify(res.body)).not.toContain(registration.email);
+      expect(userRepository.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('accepts a Vietnamese Unicode passphrase on register and allows legacy weak passwords on login', async () => {
+    const regRes = await request(app)
+      .post('/api/v1/auth/register')
+      .send({ ...registration, password: 'cà phê sữa đá buổi sáng' });
+    expect(regRes.status).toBe(201);
+
+    vi.mocked(userRepository.findByEmail).mockResolvedValue(
+      fixture(await hashPassword('12345678')),
+    );
+    const legacyLoginRes = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: registration.email, password: '12345678' });
+    expect(legacyLoginRes.status).toBe(200);
+  });
 
   it.each([
     { password: '1234567' },
@@ -616,5 +656,34 @@ describe('POST /api/v1/auth/extend-session (CWB-102 unit)', () => {
     expect(lines[0]).not.toContain(token);
     expect(lines[0]).not.toContain(res.body.data.accessToken);
     expect(lines[0]).not.toContain('Bearer');
+  });
+
+  it('never logs plaintext passwords on /register or /reset-password in production request logger', async () => {
+    const stream = new PassThrough();
+    const lines: string[] = [];
+    stream.on('data', (chunk: Buffer) => {
+      lines.push(...chunk.toString('utf8').split('\n').filter(Boolean));
+    });
+    const loggedApp = express();
+    loggedApp.use(express.json());
+    const logger = createRequestLogger('production', stream);
+    if (logger) loggedApp.use(logger);
+    loggedApp.use('/api/v1/auth', authRouter);
+    loggedApp.use(errorHandler);
+
+    const secret = 'SuperSecretPassphrase99!';
+    await request(loggedApp)
+      .post('/api/v1/auth/register')
+      .send({ ...registration, password: secret });
+    await request(loggedApp)
+      .post('/api/v1/auth/reset-password')
+      .send({ token: 'bad', newPassword: secret });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(lines).toHaveLength(2);
+    for (const line of lines) {
+      expect(line).not.toContain(secret);
+      expect(line).not.toContain(registration.email);
+    }
   });
 });

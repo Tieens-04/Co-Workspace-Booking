@@ -1,6 +1,11 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../utils/prisma.util.js';
 
+export type ConsumeResetTokenResult =
+  | { status: 'CONSUMED'; userId: string }
+  | { status: 'INVALID_TOKEN' }
+  | { status: 'POLICY_VIOLATION'; message: string };
+
 export class PasswordResetRepository {
   /**
    * Issues a reset token under the user row-lock, removing only already-expired tokens for this
@@ -34,35 +39,44 @@ export class PasswordResetRepository {
   /**
    * Atomically consumes a valid token and stores the new password hash. Locks the user row first
    * (consistent locking order: users -> password_reset_tokens) and rejects deleted/locked accounts.
-   * The conditional update (unused and unexpired) lets exactly one concurrent request win; others get null.
+   * Policy validation against user email runs only after the token and account are verified, so an
+   * invalid/locked token never leaks account emails and a policy rejection preserves the link.
    */
   async consumeAndSetPassword(
     tokenHash: string,
     passwordHash: string,
     now: Date,
-  ): Promise<string | null> {
+    validateForEmail?: (email: string) => string | null,
+  ): Promise<ConsumeResetTokenResult> {
     return prisma.$transaction(async (tx) => {
       const token = await tx.passwordResetToken.findUnique({
         where: { tokenHash },
         select: { userId: true, usedAt: true, expiresAt: true },
       });
       if (!token || token.usedAt !== null || token.expiresAt <= now) {
-        return null;
+        return { status: 'INVALID_TOKEN' };
       }
 
       // Lock user row first (consistent locking order: users -> password_reset_tokens)
       const [user] = await tx.$queryRaw<
-        Array<{ id: string; deleted_at: Date | null; locked_at: Date | null }>
+        Array<{ id: string; email: string; deleted_at: Date | null; locked_at: Date | null }>
       >(
-        Prisma.sql`SELECT id, deleted_at, locked_at FROM users WHERE id = ${token.userId} FOR UPDATE`,
+        Prisma.sql`SELECT id, email, deleted_at, locked_at FROM users WHERE id = ${token.userId} FOR UPDATE`,
       );
-      if (!user || user.deleted_at || user.locked_at) return null;
+      if (!user || user.deleted_at || user.locked_at) return { status: 'INVALID_TOKEN' };
 
-      const claimed = await tx.passwordResetToken.updateMany({
-        where: { tokenHash, usedAt: null, expiresAt: { gt: now } },
+      const [lockedToken] = await tx.$queryRaw<Array<{ id: string }>>(
+        Prisma.sql`SELECT id FROM password_reset_tokens WHERE token_hash = ${tokenHash} AND used_at IS NULL AND expires_at > ${now} FOR UPDATE`,
+      );
+      if (!lockedToken) return { status: 'INVALID_TOKEN' };
+
+      const policyError = validateForEmail?.(user.email);
+      if (policyError) return { status: 'POLICY_VIOLATION', message: policyError };
+
+      await tx.passwordResetToken.update({
+        where: { id: lockedToken.id },
         data: { usedAt: now },
       });
-      if (claimed.count !== 1) return null;
 
       // Bumping the token version revokes every JWT issued before the reset (CWB-77).
       await tx.user.update({
@@ -73,7 +87,7 @@ export class PasswordResetRepository {
       await tx.passwordResetToken.deleteMany({
         where: { userId: user.id, usedAt: null },
       });
-      return user.id;
+      return { status: 'CONSUMED', userId: user.id };
     });
   }
 }

@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { ENV } from '../config/env.config.js';
 import { AppError } from '../utils/error.util.js';
 import { hashPassword } from '../utils/password.util.js';
+import { getPasswordPolicyError } from '../utils/password-policy.util.js';
 import { trackBackgroundTask } from '../utils/background-tasks.util.js';
 import { UserRepository, userRepository } from '../repositories/user.repository.js';
 import {
@@ -65,12 +66,26 @@ export class PasswordResetService {
   }
 
   async resetPassword(token: string, newPassword: string, now = new Date()): Promise<void> {
-    const userId = await this.resetRepo.consumeAndSetPassword(
+    const staticError = getPasswordPolicyError(newPassword);
+    if (staticError) {
+      throw new AppError('VALIDATION_ERROR', 'Dữ liệu đầu vào không hợp lệ', 400, [
+        { field: 'newPassword', message: staticError },
+      ]);
+    }
+
+    const passwordHash = await hashPassword(newPassword);
+    const result = await this.resetRepo.consumeAndSetPassword(
       hashResetToken(token),
-      await hashPassword(newPassword),
+      passwordHash,
       now,
+      (email) => getPasswordPolicyError(newPassword, email),
     );
-    if (!userId) {
+    if (result.status === 'POLICY_VIOLATION') {
+      throw new AppError('VALIDATION_ERROR', 'Dữ liệu đầu vào không hợp lệ', 400, [
+        { field: 'newPassword', message: result.message },
+      ]);
+    }
+    if (result.status !== 'CONSUMED') {
       throw new AppError(
         'INVALID_RESET_TOKEN',
         'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn',

@@ -5,7 +5,13 @@ import { AnimatePresence, m } from 'motion/react';
 import { DURATION, EASE_EDITORIAL } from '@/lib/motion';
 import { authApi } from '../services/auth.api';
 import { ApiErrorResponse, RegisterRequest } from '../types/auth';
-import { registerSchema, normalizePhoneNumber } from '../utils/validation';
+import {
+  registerSchema,
+  normalizePhoneNumber,
+  extractZodFieldErrors,
+  extractApiFieldErrors,
+  omitFieldErrors,
+} from '../utils/validation';
 import { LoaderCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -14,6 +20,7 @@ import { Field } from '@/components/common/Field';
 import { Stagger, StaggerItem } from '../components/motion/Stagger';
 import { AuthNotice } from '../components/auth/AuthNotice';
 import { PasswordInput } from '../components/auth/PasswordInput';
+import { PasswordStrengthMeter } from '../components/auth/PasswordStrengthMeter';
 import { usePageTitle } from '../hooks/usePageTitle';
 
 export const RegisterPage: React.FC = () => {
@@ -51,14 +58,7 @@ export const RegisterPage: React.FC = () => {
     });
 
     if (!validationResult.success) {
-      const errors: Record<string, string> = {};
-      validationResult.error.issues.forEach((issue) => {
-        const fieldName = issue.path[0];
-        if (typeof fieldName === 'string' && !errors[fieldName]) {
-          errors[fieldName] = issue.message;
-        }
-      });
-      setFieldErrors(errors);
+      setFieldErrors(extractZodFieldErrors(validationResult.error));
       return;
     }
 
@@ -99,13 +99,16 @@ export const RegisterPage: React.FC = () => {
           setFieldErrors((prev) => ({ ...prev, email: 'Email đã được sử dụng' }));
           setGeneralError('Email đã được sử dụng');
         } else if (data?.code === 'VALIDATION_ERROR' && Array.isArray(data.details)) {
-          const errors: Record<string, string> = {};
-          data.details.forEach((item) => {
-            if (item.field && item.message) {
-              errors[item.field] = item.message;
-            }
-          });
-          setFieldErrors(errors);
+          setFieldErrors(
+            extractApiFieldErrors(data.details, [
+              'fullName',
+              'email',
+              'phoneNumber',
+              'password',
+              'confirmPassword',
+              'acceptedTerms',
+            ]),
+          );
           setGeneralError(data.message || 'Dữ liệu đầu vào không hợp lệ');
         } else {
           setGeneralError(data?.message || 'Đã có lỗi xảy ra. Vui lòng thử lại.');
@@ -157,7 +160,10 @@ export const RegisterPage: React.FC = () => {
               <Input
                 type="text"
                 value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
+                onChange={(e) => {
+                  setFullName(e.target.value);
+                  setFieldErrors((prev) => omitFieldErrors(prev, 'fullName'));
+                }}
                 placeholder="Nguyễn Văn A"
                 autoComplete="name"
                 disabled={isSubmitting}
@@ -169,7 +175,10 @@ export const RegisterPage: React.FC = () => {
               <Input
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setFieldErrors((prev) => omitFieldErrors(prev, 'email', 'password'));
+                }}
                 placeholder="ten@congty.com"
                 autoComplete="email"
                 disabled={isSubmitting}
@@ -192,31 +201,46 @@ export const RegisterPage: React.FC = () => {
                 inputMode="tel"
                 className="tabular-nums"
                 value={phoneNumber}
-                onChange={(e) => setPhoneNumber(e.target.value)}
+                onChange={(e) => {
+                  setPhoneNumber(e.target.value);
+                  setFieldErrors((prev) => omitFieldErrors(prev, 'phoneNumber'));
+                }}
                 placeholder="0912345678"
                 autoComplete="tel"
                 disabled={isSubmitting}
               />
             </Field>
 
-            <Field
-              id="reg-password"
-              label={<>Mật khẩu {requiredMark}</>}
-              error={fieldErrors.password}
-            >
-              <PasswordInput
-                visible={showPassword}
-                onToggleVisible={() => setShowPassword((prev) => !prev)}
-                showLabel="Hiện mật khẩu"
-                hideLabel="Ẩn mật khẩu"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Tối thiểu 8 ký tự, tối đa 72 bytes"
-                autoComplete="new-password"
-                disabled={isSubmitting}
-                required
+            <div className="grid gap-2">
+              <Field
+                id="reg-password"
+                label={<>Mật khẩu {requiredMark}</>}
+                error={fieldErrors.password}
+              >
+                <PasswordInput
+                  visible={showPassword}
+                  onToggleVisible={() => setShowPassword((prev) => !prev)}
+                  showLabel="Hiện mật khẩu"
+                  hideLabel="Ẩn mật khẩu"
+                  value={password}
+                  aria-describedby={password ? 'reg-password-strength' : undefined}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setFieldErrors((prev) => omitFieldErrors(prev, 'password', 'confirmPassword'));
+                  }}
+                  placeholder="Tối thiểu 8 ký tự, tối đa 72 bytes"
+                  autoComplete="new-password"
+                  disabled={isSubmitting}
+                  required
+                />
+              </Field>
+              <PasswordStrengthMeter
+                id="reg-password-strength"
+                password={password}
+                email={email}
+                hideFeedback={Boolean(fieldErrors.password)}
               />
-            </Field>
+            </div>
 
             <Field
               id="reg-confirmPassword"
@@ -229,7 +253,10 @@ export const RegisterPage: React.FC = () => {
                 showLabel="Hiện mật khẩu nhập lại"
                 hideLabel="Ẩn mật khẩu nhập lại"
                 value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
+                onChange={(e) => {
+                  setConfirmPassword(e.target.value);
+                  setFieldErrors((prev) => omitFieldErrors(prev, 'confirmPassword'));
+                }}
                 placeholder="Nhập lại mật khẩu"
                 autoComplete="new-password"
                 disabled={isSubmitting}
@@ -247,11 +274,7 @@ export const RegisterPage: React.FC = () => {
                     const checked = e.target.checked;
                     setAcceptedTerms(checked);
                     if (checked) {
-                      setFieldErrors((prev) => {
-                        const next = { ...prev };
-                        delete next.acceptedTerms;
-                        return next;
-                      });
+                      setFieldErrors((prev) => omitFieldErrors(prev, 'acceptedTerms'));
                     }
                   }}
                   disabled={isSubmitting}

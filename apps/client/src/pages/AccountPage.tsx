@@ -20,6 +20,7 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmailVerificationNotice } from '../components/auth/EmailVerificationNotice';
 import { PasswordInput } from '../components/auth/PasswordInput';
+import { PasswordStrengthMeter } from '../components/auth/PasswordStrengthMeter';
 import { useAuth } from '../hooks/useAuth';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useReturnFocus } from '../hooks/useReturnFocus';
@@ -27,7 +28,14 @@ import { useToast } from '../hooks/useToast';
 import { meApi } from '../services/me.api';
 import { DeletionBlockingBooking, SafeUser } from '../types/auth';
 import { formatVietnamDateTime } from '../components/booking/formatBookingTime';
-import { normalizePhoneNumber, optionalPhoneRule } from '../utils/validation';
+import {
+  createChangePasswordSchema,
+  extractApiFieldErrors,
+  extractZodFieldErrors,
+  normalizePhoneNumber,
+  omitFieldErrors,
+  optionalPhoneRule,
+} from '../utils/validation';
 
 type ApiError = {
   response?: {
@@ -69,6 +77,7 @@ export const AccountPage: React.FC = () => {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPasswords, setShowPasswords] = useState(false);
+  const [passwordFieldErrors, setPasswordFieldErrors] = useState<Record<string, string>>({});
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordSaved, setPasswordSaved] = useState(false);
   const [isSavingPassword, setIsSavingPassword] = useState(false);
@@ -108,9 +117,15 @@ export const AccountPage: React.FC = () => {
     return controller;
   }, [principalId, applyProfile]);
 
-  // Reload whenever the signed-in account changes; drop the previous account's data at once.
+  // Reload whenever the signed-in account changes; drop the previous account's data and form state at once.
   useEffect(() => {
     setProfile(null);
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setPasswordFieldErrors({});
+    setPasswordError(null);
+    setPasswordSaved(false);
     const controller = loadProfile();
     return () => controller.abort();
   }, [loadProfile]);
@@ -171,19 +186,19 @@ export const AccountPage: React.FC = () => {
     e.preventDefault();
     if (isSavingPassword) return;
     setPasswordSaved(false);
-    if (!currentPassword || newPassword.length < 8) {
-      setPasswordError('Nhập mật khẩu hiện tại và mật khẩu mới có ít nhất 8 ký tự.');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setPasswordError('Mật khẩu xác nhận không khớp.');
-      return;
-    }
-    if (newPassword === currentPassword) {
-      setPasswordError('Mật khẩu mới phải khác mật khẩu hiện tại.');
-      return;
-    }
+    setPasswordFieldErrors({});
     setPasswordError(null);
+
+    const validationResult = createChangePasswordSchema(profile?.email).safeParse({
+      currentPassword,
+      newPassword,
+      confirmPassword,
+    });
+    if (!validationResult.success) {
+      setPasswordFieldErrors(extractZodFieldErrors(validationResult.error));
+      return;
+    }
+
     setIsSavingPassword(true);
     try {
       const res = await meApi.changePassword({ currentPassword, newPassword });
@@ -192,9 +207,22 @@ export const AccountPage: React.FC = () => {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      setPasswordFieldErrors({});
       setPasswordSaved(true);
       showToast('Đã đổi mật khẩu', 'success');
     } catch (err) {
+      const data = (err as ApiError).response?.data;
+      if (data?.code === 'VALIDATION_ERROR' && Array.isArray(data.details)) {
+        const extracted = extractApiFieldErrors(data.details, [
+          'currentPassword',
+          'newPassword',
+          'confirmPassword',
+        ]);
+        if (Object.keys(extracted).length > 0) {
+          setPasswordFieldErrors(extracted);
+          return;
+        }
+      }
       setPasswordError(errorMessage(err, 'Không thể đổi mật khẩu. Vui lòng thử lại.'));
     } finally {
       setIsSavingPassword(false);
@@ -352,7 +380,11 @@ export const AccountPage: React.FC = () => {
                   Phiên hiện tại tiếp tục với mật khẩu mới. Mọi thiết bị khác sẽ bị đăng xuất.
                 </p>
                 <div className="mt-5 grid gap-4">
-                  <Field id="account-current-password" label="Mật khẩu hiện tại">
+                  <Field
+                    id="account-current-password"
+                    label="Mật khẩu hiện tại"
+                    error={passwordFieldErrors.currentPassword}
+                  >
                     <PasswordInput
                       value={currentPassword}
                       autoComplete="current-password"
@@ -360,21 +392,49 @@ export const AccountPage: React.FC = () => {
                       onToggleVisible={() => setShowPasswords((v) => !v)}
                       showLabel="Hiện mật khẩu"
                       hideLabel="Ẩn mật khẩu"
-                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      onChange={(e) => {
+                        setCurrentPassword(e.target.value);
+                        setPasswordFieldErrors((prev) =>
+                          omitFieldErrors(prev, 'currentPassword', 'newPassword'),
+                        );
+                      }}
                     />
                   </Field>
-                  <Field id="account-new-password" label="Mật khẩu mới" hint="Ít nhất 8 ký tự.">
-                    <PasswordInput
-                      value={newPassword}
-                      autoComplete="new-password"
-                      visible={showPasswords}
-                      onToggleVisible={() => setShowPasswords((v) => !v)}
-                      showLabel="Hiện mật khẩu"
-                      hideLabel="Ẩn mật khẩu"
-                      onChange={(e) => setNewPassword(e.target.value)}
+                  <div className="grid gap-2">
+                    <Field
+                      id="account-new-password"
+                      label="Mật khẩu mới"
+                      hint="Ít nhất 8 ký tự, tối đa 72 bytes."
+                      error={passwordFieldErrors.newPassword}
+                    >
+                      <PasswordInput
+                        value={newPassword}
+                        autoComplete="new-password"
+                        visible={showPasswords}
+                        onToggleVisible={() => setShowPasswords((v) => !v)}
+                        showLabel="Hiện mật khẩu"
+                        hideLabel="Ẩn mật khẩu"
+                        aria-describedby={newPassword ? 'account-new-password-strength' : undefined}
+                        onChange={(e) => {
+                          setNewPassword(e.target.value);
+                          setPasswordFieldErrors((prev) =>
+                            omitFieldErrors(prev, 'newPassword', 'confirmPassword'),
+                          );
+                        }}
+                      />
+                    </Field>
+                    <PasswordStrengthMeter
+                      id="account-new-password-strength"
+                      password={newPassword}
+                      email={profile.email}
+                      hideFeedback={Boolean(passwordFieldErrors.newPassword)}
                     />
-                  </Field>
-                  <Field id="account-confirm-password" label="Nhập lại mật khẩu mới">
+                  </div>
+                  <Field
+                    id="account-confirm-password"
+                    label="Nhập lại mật khẩu mới"
+                    error={passwordFieldErrors.confirmPassword}
+                  >
                     <PasswordInput
                       value={confirmPassword}
                       autoComplete="new-password"
@@ -382,7 +442,10 @@ export const AccountPage: React.FC = () => {
                       onToggleVisible={() => setShowPasswords((v) => !v)}
                       showLabel="Hiện mật khẩu"
                       hideLabel="Ẩn mật khẩu"
-                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      onChange={(e) => {
+                        setConfirmPassword(e.target.value);
+                        setPasswordFieldErrors((prev) => omitFieldErrors(prev, 'confirmPassword'));
+                      }}
                     />
                   </Field>
                   {passwordError && (

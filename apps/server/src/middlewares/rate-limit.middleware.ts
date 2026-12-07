@@ -96,14 +96,19 @@ export const resetLoginRateLimitOnSuccess = (
 };
 
 /**
- * Brute-force guard for POST /me/password: 5 failed attempts (wrong current password) per
- * authenticated account per 15 minutes. Keyed by verified user id so one account cannot be
- * hammered from many IPs; validation errors return before this limiter and are not counted.
+ * Brute-force guard for POST /me/password and POST /me/deletion: 5 wrong-current-password failures
+ * per authenticated account per 15 minutes. Only `INVALID_CURRENT_PASSWORD` counts; schema/policy
+ * validation errors (400 VALIDATION_ERROR), 403/409/429, and 5xx never lock out an account.
  */
 export const changePasswordRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 5,
   skipSuccessfulRequests: true,
+  requestWasSuccessful: (_req, res) =>
+    res.statusCode < 400 ||
+    res.statusCode === 429 ||
+    res.statusCode >= 500 ||
+    res.locals.errorCode !== 'INVALID_CURRENT_PASSWORD',
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => `user:${req.user?.sub ?? getClientRateLimitKey(req)}`,

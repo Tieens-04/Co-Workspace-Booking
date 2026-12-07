@@ -189,8 +189,136 @@ describe('AccountPage and profile hydration (CWB-63)', () => {
     await user$.type(screen.getByLabelText('Nhập lại mật khẩu mới'), 'Different456!');
     await user$.click(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
 
-    expect(screen.getByTestId('account-password-error')).toHaveTextContent('không khớp');
+    expect(document.getElementById('account-confirm-password-error')).toHaveTextContent(
+      'không khớp',
+    );
+    expect(screen.getByLabelText('Nhập lại mật khẩu mới')).toHaveAttribute('aria-invalid', 'true');
     expect(meApi.changePassword).not.toHaveBeenCalled();
+  });
+
+  it('shows strength meter, blocks weak/email-local passwords inline, maps server VALIDATION_ERROR details, and allows legacy currentPassword upgrades (CWB-106)', async () => {
+    const user$ = userEvent.setup();
+    renderPage();
+
+    const currentInput = await screen.findByLabelText('Mật khẩu hiện tại');
+    const newInput = screen.getByLabelText('Mật khẩu mới');
+    const confirmInput = screen.getByLabelText('Nhập lại mật khẩu mới');
+
+    await user$.type(currentInput, '12345678');
+    await user$.type(newInput, 'aaaaaaaa');
+    await user$.type(confirmInput, 'aaaaaaaa');
+    expect(screen.getByTestId('password-strength-meter')).toHaveAttribute('data-strength', 'weak');
+    await user$.click(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
+    expect(document.getElementById('account-new-password-error')).toHaveTextContent(/lặp lại/i);
+    expect(meApi.changePassword).not.toHaveBeenCalled();
+
+    // Email local-part ('lan' from lan@example.com) blocked inline
+    await user$.clear(newInput);
+    await user$.clear(confirmInput);
+    await user$.type(newInput, 'MyLanPassword9!');
+    await user$.type(confirmInput, 'MyLanPassword9!');
+    await user$.click(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
+    expect(document.getElementById('account-new-password-error')).toHaveTextContent(/email/i);
+    expect(meApi.changePassword).not.toHaveBeenCalled();
+
+    // Backend 400 VALIDATION_ERROR details map to field error
+    vi.mocked(meApi.changePassword).mockRejectedValueOnce({
+      response: {
+        status: 400,
+        data: {
+          code: 'VALIDATION_ERROR',
+          message: 'Dữ liệu đầu vào không hợp lệ',
+          details: [{ field: 'newPassword', message: 'Lỗi kiểm tra từ máy chủ' }],
+        },
+      },
+    });
+    await user$.clear(newInput);
+    await user$.clear(confirmInput);
+    await user$.type(newInput, 'cà phê sữa đá buổi sáng');
+    await user$.type(confirmInput, 'cà phê sữa đá buổi sáng');
+    expect(screen.getByTestId('password-strength-meter')).toHaveAttribute(
+      'data-strength',
+      'strong',
+    );
+    await user$.click(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
+    expect(await screen.findByText('Lỗi kiểm tra từ máy chủ')).toBeInTheDocument();
+    expect(document.getElementById('account-new-password-error')).toHaveTextContent(
+      'Lỗi kiểm tra từ máy chủ',
+    );
+
+    // Non-rendered VALIDATION_ERROR field must not swallow the general error alert (R1-02)
+    vi.mocked(meApi.changePassword).mockRejectedValueOnce({
+      response: {
+        status: 400,
+        data: {
+          code: 'VALIDATION_ERROR',
+          message: 'Trường không hợp lệ từ máy chủ',
+          details: [{ field: 'unexpectedField', message: 'Không hợp lệ' }],
+        },
+      },
+    });
+    await user$.click(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
+    expect(await screen.findByTestId('account-password-error')).toHaveTextContent(
+      'Trường không hợp lệ từ máy chủ',
+    );
+
+    // Editing newPassword clears cross-field confirmPassword error (R1-03)
+    await user$.clear(confirmInput);
+    await user$.type(confirmInput, 'AnotherStrong49!');
+    await user$.click(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
+    expect(document.getElementById('account-confirm-password-error')).toBeInTheDocument();
+    await user$.type(newInput, '!');
+    expect(document.getElementById('account-confirm-password-error')).toBeNull();
+  });
+
+  it('clears pending password inputs and errors when switching signed-in accounts (R1-03)', async () => {
+    const user$ = userEvent.setup();
+    const secondUser: SafeUser = { ...user, id: 'customer-2', email: 'other@example.com' };
+    function SwitchAccountButton() {
+      const { login } = useAuth();
+      return (
+        <button
+          type="button"
+          data-testid="switch-account"
+          onClick={() =>
+            login(
+              createMockJwt({
+                sub: secondUser.id,
+                role: 'CUSTOMER',
+                exp: Math.floor(Date.now() / 1000) + 3600,
+              }),
+              secondUser,
+            )
+          }
+        >
+          Switch
+        </button>
+      );
+    }
+
+    render(
+      <MemoryRouter initialEntries={['/account']}>
+        <AuthProvider>
+          <SwitchAccountButton />
+          <AccountPage />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    const currentInput = await screen.findByLabelText('Mật khẩu hiện tại');
+    const newInput = screen.getByLabelText('Mật khẩu mới');
+    await user$.type(currentInput, 'Password123!');
+    await user$.type(newInput, 'short');
+    await user$.click(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
+    expect(document.getElementById('account-new-password-error')).toBeInTheDocument();
+
+    vi.mocked(meApi.getMe).mockResolvedValueOnce(ok(secondUser));
+    await user$.click(screen.getByTestId('switch-account'));
+
+    await waitFor(() => expect(screen.getByText('other@example.com')).toBeInTheDocument());
+    expect(screen.getByLabelText('Mật khẩu hiện tại')).toHaveValue('');
+    expect(screen.getByLabelText('Mật khẩu mới')).toHaveValue('');
+    expect(document.getElementById('account-new-password-error')).toBeNull();
   });
   describe('log out everywhere (CWB-77)', () => {
     const openDialog = async (user$: ReturnType<typeof userEvent.setup>) => {

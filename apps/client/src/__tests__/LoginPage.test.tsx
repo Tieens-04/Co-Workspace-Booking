@@ -824,4 +824,37 @@ describe('LoginPage', () => {
       expect(screen.getByTestId('location-probe')).toHaveTextContent(/^\/admin$/);
     });
   });
+
+  it('allows existing accounts with legacy weak passwords to log in without client-side strength blocking (CWB-106)', async () => {
+    const token = createMockJwt({ sub: 'legacy-1', role: 'CUSTOMER' });
+    vi.mocked(authApi.login).mockResolvedValueOnce({
+      success: true,
+      message: 'Đăng nhập thành công',
+      data: {
+        accessToken: token,
+        tokenType: 'Bearer',
+        expiresIn: 3600,
+        user: {
+          id: 'legacy-1',
+          email: 'legacy@example.com',
+          fullName: 'Legacy User',
+          phoneNumber: null,
+          role: 'CUSTOMER',
+          emailVerifiedAt: '2026-10-25T00:00:00.000Z',
+        },
+      },
+    });
+
+    renderComponent();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/^Email/i), 'legacy@example.com');
+    await user.type(screen.getByLabelText(/^Mật khẩu/i), '12345678');
+    await user.click(screen.getByRole('button', { name: /^Đăng nhập$/i }));
+
+    expect(authApi.login).toHaveBeenCalledWith({
+      email: 'legacy@example.com',
+      password: '12345678',
+    });
+    expect(await screen.findByText('Mock Home Page')).toBeInTheDocument();
+  });
 });
