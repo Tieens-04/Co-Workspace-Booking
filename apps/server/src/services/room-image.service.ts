@@ -42,6 +42,14 @@ export class RoomImageService implements RoomImageServiceContract {
       throw new AppError('ROOM_NOT_FOUND', 'Không tìm thấy phòng', 404);
     }
 
+    if (room.images.length + files.length > MAX_ROOM_IMAGE_FILES) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `Mỗi phòng chỉ được có tối đa ${MAX_ROOM_IMAGE_FILES} ảnh`,
+        400,
+      );
+    }
+
     // 2. Validate magic bytes signature of each file
     for (const file of files) {
       if (!validateImageSignature(file.buffer, file.mimetype)) {

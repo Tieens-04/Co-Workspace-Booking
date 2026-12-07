@@ -6,6 +6,7 @@ import { AppError } from '../utils/error.util.js';
 import { BLOCKING_BOOKING_STATUSES } from '../types/booking.type.js';
 import { AuditActor, recordAuditEvent } from './audit.repository.js';
 import { enqueueBookingUnavailableEmails } from './email-outbox.repository.js';
+import { MAX_ROOM_IMAGE_FILES } from '../utils/image-signature.util.js';
 
 const amenitySelect = {
   id: true,
@@ -646,12 +647,18 @@ export class RoomRepository implements RoomRepositoryContract {
       // Lock room row in MySQL with FOR UPDATE
       await lockRoomRow(tx, id);
 
-      // Check if room already has a primary image
-      const existingPrimary = await tx.roomImage.findFirst({
-        where: { roomId: id, isPrimary: true },
-        select: { id: true },
+      const existingImages = await tx.roomImage.findMany({
+        where: { roomId: id },
+        select: { isPrimary: true },
       });
-      const hasPrimary = Boolean(existingPrimary);
+      if (existingImages.length + images.length > MAX_ROOM_IMAGE_FILES) {
+        throw new AppError(
+          'VALIDATION_ERROR',
+          `Mỗi phòng chỉ được có tối đa ${MAX_ROOM_IMAGE_FILES} ảnh`,
+          400,
+        );
+      }
+      const hasPrimary = existingImages.some((img) => img.isPrimary);
 
       // Create new images batch
       await tx.roomImage.createMany({

@@ -6,6 +6,7 @@ import { emailOutboxService, type EmailOutboxService } from './email-outbox.serv
 import { CreateRoomInput, UpdateRoomInput } from '../validators/admin-room.validator.js';
 import { RoomDetail } from '../types/room.type.js';
 import { AppError } from '../utils/error.util.js';
+import { trackBackgroundTask } from '../utils/background-tasks.util.js';
 import { toRoomDetailDto } from './room.service.js';
 
 export { toRoomDetailDto };
@@ -58,9 +59,11 @@ export class AdminRoomService {
     }
 
     if (removedPublicIds && removedPublicIds.length > 0) {
-      this.mediaStorage.destroyManyImages(removedPublicIds).catch((err) => {
-        console.error('Failed to cleanup removed room images:', err?.message || err);
-      });
+      trackBackgroundTask(
+        this.mediaStorage.destroyManyImages(removedPublicIds).catch((err) => {
+          console.error('Failed to cleanup removed room images:', err?.message || err);
+        }),
+      );
     }
 
     return toRoomDetailDto(record);

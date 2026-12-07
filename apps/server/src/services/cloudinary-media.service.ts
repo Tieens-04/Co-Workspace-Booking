@@ -1,6 +1,7 @@
 import { v2 as cloudinary } from 'cloudinary';
 import { cloudinary as defaultCloudinary } from '../config/cloudinary.config.js';
 import { AppError } from '../utils/error.util.js';
+import { trackBackgroundTask } from '../utils/background-tasks.util.js';
 
 export interface UploadedMediaResult {
   imageUrl: string;
@@ -39,9 +40,11 @@ export class CloudinaryMediaService implements MediaStorageServiceContract {
             (result.public_id && result.public_id.length > 191)
           ) {
             if (result.public_id) {
-              this.client.uploader
-                .destroy(result.public_id, { resource_type: 'image' })
-                .catch(() => {});
+              trackBackgroundTask(
+                this.client.uploader
+                  .destroy(result.public_id, { resource_type: 'image' })
+                  .catch(() => {}),
+              );
             }
             return reject(
               new AppError(
