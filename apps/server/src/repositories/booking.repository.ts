@@ -40,7 +40,10 @@ import {
   countBookingReschedules as countBookingReschedulesAudit,
   recordAuditEvent,
 } from './audit.repository.js';
-import { enqueueBookingEmail } from './email-outbox.repository.js';
+import {
+  enqueueBookingEmail,
+  syncBookingReminderAfterReschedule,
+} from './email-outbox.repository.js';
 import { accountDeletedError, accountLockedError } from './user.repository.js';
 import { BookingIdempotency, idempotencyKeyReused } from '../utils/idempotency.util.js';
 import { ENV } from '../config/env.config.js';
@@ -1129,7 +1132,7 @@ export class BookingRepository
       // run above even when the submitted slot matches the existing booking so PATCH never returns
       // 200 "Đổi lịch đặt phòng thành công" for a CLOSED slot or MAINTENANCE/ARCHIVED room. Valid
       // no-op / note-only updates skip overlap checks, price recalculation, BOOKING_RESCHEDULED
-      // audit logs, BOOKING_REMINDER deletion, and reschedule outbox enqueueing.
+      // audit logs, BOOKING_REMINDER sync, and reschedule outbox enqueueing.
       if (!isScheduleChanged) {
         const currentRecord = isNoteChanged
           ? await tx.booking.update({
@@ -1214,10 +1217,8 @@ export class BookingRepository
         },
       });
 
-      // 9. Enqueue outbox email and reset/remove any prior reminder
-      await tx.emailOutbox.deleteMany({
-        where: { bookingId: id, kind: 'BOOKING_REMINDER' },
-      });
+      // 9. Enqueue outbox email and sync reminder for the new start time
+      await syncBookingReminderAfterReschedule(tx, id, newStartDate, evaluationTime);
 
       await tx.emailOutbox.upsert({
         where: {
@@ -1436,9 +1437,7 @@ export class BookingRepository
       }
 
       if (lockedBooking.user_id) {
-        await tx.emailOutbox.deleteMany({
-          where: { bookingId: id, kind: 'BOOKING_REMINDER' },
-        });
+        await syncBookingReminderAfterReschedule(tx, id, newStartDate, evaluationTime);
         await tx.emailOutbox.upsert({
           where: {
             kind_bookingId_eventKey: {
