@@ -208,6 +208,13 @@ export function parsePriceToCents(priceStr: string): number | null {
   return cents;
 }
 
+/** Formats non-negative integer cents as a fixed 2-decimal string (e.g. 5003 -> "50.03"). */
+export function formatCentsToDecimal(cents: number): string {
+  const dollars = Math.floor(cents / 100);
+  const rem = cents % 100;
+  return `${dollars}.${String(rem).padStart(2, '0')}`;
+}
+
 /**
  * Computes subtotal decimal-safe using integer cents and ROUND_HALF_UP once on total.
  * Returns formatted decimal string e.g. "375000.00" or "150.02".
@@ -227,9 +234,7 @@ export function calculateEstimatedTotal(
   if (priceCents === null) return null;
   const slotCount = durationMinutes / 30;
   const subtotalCents = Math.floor((priceCents * slotCount + 1) / 2);
-  const dollars = Math.floor(subtotalCents / 100);
-  const cents = subtotalCents % 100;
-  return `${dollars}.${String(cents).padStart(2, '0')}`;
+  return formatCentsToDecimal(subtotalCents);
 }
 
 /** Checks whether a Date falls on a 30-minute boundary with zero seconds and milliseconds. */
