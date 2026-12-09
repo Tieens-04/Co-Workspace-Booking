@@ -1,6 +1,4 @@
 import { Link, useLocation } from 'react-router-dom';
-import { m } from 'motion/react';
-import { DURATION, EASE_EDITORIAL } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 
 interface AuthTabsProps {
@@ -22,10 +20,17 @@ export function AuthTabs({ className }: AuthTabsProps) {
       aria-label="Chuyển đổi đăng nhập hoặc đăng ký"
       data-testid="auth-tabs"
       className={cn(
-        'grid grid-cols-2 rounded-xl bg-muted/70 p-1 text-sm font-medium border border-border/40 shadow-xs',
+        'relative grid grid-cols-2 rounded-xl bg-muted/70 p-1 text-sm font-medium border border-border/40 shadow-xs',
         className,
       )}
     >
+      <span
+        aria-hidden="true"
+        className={cn(
+          'pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-lg border border-border/50 bg-background shadow-xs transition-transform duration-200 ease-editorial motion-reduce:transition-none',
+          isRegister ? 'translate-x-full' : 'translate-x-0',
+        )}
+      />
       <Link
         to="/login"
         role="tab"
@@ -36,14 +41,6 @@ export function AuthTabs({ className }: AuthTabsProps) {
           isLogin ? 'font-semibold text-foreground' : 'text-muted-foreground hover:text-foreground',
         )}
       >
-        {isLogin && (
-          <m.span
-            layoutId="auth-active-tab-pill"
-            aria-hidden="true"
-            className="absolute inset-0 rounded-lg bg-background shadow-xs border border-border/50"
-            transition={{ duration: DURATION.base, ease: EASE_EDITORIAL }}
-          />
-        )}
         <span className="relative z-10">Đăng nhập</span>
       </Link>
 
@@ -59,14 +56,6 @@ export function AuthTabs({ className }: AuthTabsProps) {
             : 'text-muted-foreground hover:text-foreground',
         )}
       >
-        {isRegister && (
-          <m.span
-            layoutId="auth-active-tab-pill"
-            aria-hidden="true"
-            className="absolute inset-0 rounded-lg bg-background shadow-xs border border-border/50"
-            transition={{ duration: DURATION.base, ease: EASE_EDITORIAL }}
-          />
-        )}
         <span className="relative z-10">Đăng ký</span>
       </Link>
     </div>

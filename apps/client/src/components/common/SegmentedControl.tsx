@@ -1,7 +1,4 @@
-import { useId } from 'react';
 import type * as React from 'react';
-import { m } from 'motion/react';
-import { DURATION, EASE_EDITORIAL } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 
 export interface SegmentedOption<T extends string> {
@@ -21,7 +18,7 @@ interface SegmentedControlProps<T extends string> {
 
 /**
  * Group of toggle buttons (aria-pressed); used for filters such as booking status tabs.
- * The selected "pill" slides between options so the change of filter is easy to follow.
+ * Active selection transitions cleanly via CSS.
  */
 export function SegmentedControl<T extends string>({
   options,
@@ -31,8 +28,6 @@ export function SegmentedControl<T extends string>({
   disabled = false,
   className,
 }: SegmentedControlProps<T>) {
-  const indicatorId = useId();
-
   return (
     <div
       role="group"
@@ -53,19 +48,11 @@ export function SegmentedControl<T extends string>({
             data-testid={option.testId}
             onClick={() => onChange(option.value)}
             className={cn(
-              'relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-[0.8125rem] font-medium whitespace-nowrap text-muted-foreground transition-colors duration-150 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
-              selected && 'text-foreground',
+              'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-[0.8125rem] font-medium whitespace-nowrap text-muted-foreground transition-[background-color,color,box-shadow] duration-150 ease-editorial outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none',
+              selected && 'bg-card text-foreground shadow-soft ring-1 ring-border',
             )}
           >
-            {selected && (
-              <m.span
-                aria-hidden="true"
-                layoutId={indicatorId}
-                className="absolute inset-0 rounded-md bg-card shadow-soft ring-1 ring-border"
-                transition={{ duration: DURATION.slow, ease: EASE_EDITORIAL }}
-              />
-            )}
-            <span className="relative">{option.label}</span>
+            {option.label}
           </button>
         );
       })}

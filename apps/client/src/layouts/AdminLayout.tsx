@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { NavLink, Outlet, matchPath, useLocation } from 'react-router-dom';
 import { m } from 'motion/react';
 import {
@@ -24,7 +24,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet';
-import { DURATION, EASE_EDITORIAL, enterTransition } from '@/lib/motion';
+import { enterTransition } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 import { useAuth } from '../hooks/useAuth';
 import { BrandMark } from '../components/BrandMark';
@@ -87,9 +87,6 @@ const NAV_ITEMS = [
 ];
 
 function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
-  // One indicator per nav instance; it slides to the active section on navigation.
-  const indicatorId = useId();
-
   return (
     <nav aria-label="Điều hướng quản trị" className="grid gap-1">
       {NAV_ITEMS.map(({ to, label, icon: Icon, testId, end }) => (
@@ -101,25 +98,15 @@ function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
           data-testid={testId}
           className={({ isActive }) =>
             cn(
-              'relative flex h-10 items-center gap-3 rounded-md px-3 text-sm text-muted-foreground transition-colors duration-150 hover:text-foreground',
-              isActive ? 'font-semibold text-primary hover:text-primary' : 'hover:bg-muted/70',
+              'relative flex h-10 items-center gap-3 rounded-md px-3 text-sm text-muted-foreground transition-[background-color,color] duration-150 ease-editorial hover:text-foreground motion-reduce:transition-none',
+              isActive
+                ? 'bg-primary/10 font-semibold text-primary hover:text-primary before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-primary'
+                : 'hover:bg-muted/70',
             )
           }
         >
-          {({ isActive }) => (
-            <>
-              {isActive && (
-                <m.span
-                  aria-hidden="true"
-                  layoutId={indicatorId}
-                  className="absolute inset-0 rounded-md bg-primary/10 before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-primary"
-                  transition={{ duration: DURATION.base, ease: EASE_EDITORIAL }}
-                />
-              )}
-              <Icon aria-hidden="true" className="relative size-4" />
-              <span className="relative">{label}</span>
-            </>
-          )}
+          <Icon aria-hidden="true" className="size-4" />
+          <span>{label}</span>
         </NavLink>
       ))}
     </nav>
