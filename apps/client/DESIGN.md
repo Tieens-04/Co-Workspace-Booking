@@ -92,7 +92,7 @@ retained for the `NO_SHOW` booking lifecycle status and existing `Notice` / `Aut
 
 Motion explains what changed; it never decorates or makes the user wait. Tokens live in
 `src/lib/motion.ts` (`EASE_EDITORIAL`, `DURATION`, `fadeRise`, `staggerChildren`), primitives in
-`src/components/motion/`. `LazyMotion` loads `domMax` (needed for shared-layout indicators).
+`src/components/motion/`. `LazyMotion` loads `domAnimation` (selection indicators use pure CSS transitions).
 
 | Where                         | What moves                                      | Why                          |
 | ----------------------------- | ----------------------------------------------- | ---------------------------- |
@@ -102,7 +102,7 @@ Motion explains what changed; it never decorates or makes the user wait. Tokens 
 | Room card hover/focus         | Photo scales 3%, arrow nudges right             | Affordance: it is clickable  |
 | Room gallery                  | Picked photo fades in                           | Continuity                   |
 | Time slots                    | Colour transition + press scale 0.96            | Tactile selection feedback   |
-| Segmented filters, admin nav  | Selected pill slides (`layoutId`)               | Where the selection went     |
+| Segmented filters, admin nav  | Active state / accent bar transitions (CSS)     | Where the selection went     |
 | Booking confirmation          | Ring settles, check mark draws itself           | Success, once                |
 | Admin KPIs                    | Cards stagger in, occupancy bar grows from 0    | Read the figures in order    |
 | Booking history               | Rows stagger in on filter/page change           | New list reads as new        |
