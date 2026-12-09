@@ -9,7 +9,7 @@ import { AuthService } from '../services/auth.service.js';
 import { UserRepository } from '../repositories/user.repository.js';
 import { Prisma } from '@prisma/client';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { hashResetToken } from '../services/password-reset.service.js';
+import { hashOpaqueToken } from '../utils/token.util.js';
 import { ipKeyGenerator } from 'express-rate-limit';
 import {
   extendSessionIpRateLimiter,
@@ -585,7 +585,7 @@ describe('Auth Integration & Unit Tests', () => {
         await prisma.passwordResetToken.create({
           data: {
             userId: user.id,
-            tokenHash: hashResetToken(rawResetToken),
+            tokenHash: hashOpaqueToken(rawResetToken),
             expiresAt: new Date(Date.now() + 30 * 60 * 1000),
           },
         });

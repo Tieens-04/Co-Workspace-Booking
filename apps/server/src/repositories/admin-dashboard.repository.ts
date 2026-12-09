@@ -1,5 +1,6 @@
 import { BookingStatus, PaymentStatus, Prisma, RoomStatus } from '@prisma/client';
 import prisma from '../utils/prisma.util.js';
+import { formatDecimalAmount } from '../utils/money.util.js';
 import {
   RevenueGroup,
   summarizeRevenueGroups,
@@ -64,8 +65,6 @@ const countStatusFromGroups = (groups: readonly RevenueGroup[], status: BookingS
   groups.filter((g) => g.status === status).reduce((sum, g) => sum + g.count, 0);
 
 export interface DashboardKpiRawResult {
-  totalAvailableRooms: number;
-  totalRooms: number;
   todayBookingsCount: number;
   periodBookingsCount: number;
   bookedMinutes: number;
@@ -119,13 +118,7 @@ export class AdminDashboardRepository implements AdminDashboardRepositoryContrac
     // One repeatable-read snapshot keeps bookings and inventory consistent during room updates.
     return prisma.$transaction(
       async (tx) => {
-        // 1. Count rooms (exclude ARCHIVED rooms from active inventory)
-        const [totalRooms, totalAvailableRooms] = await Promise.all([
-          tx.room.count({ where: { status: { not: RoomStatus.ARCHIVED } } }),
-          tx.room.count({ where: { status: RoomStatus.AVAILABLE } }),
-        ]);
-
-        // 2. Count today bookings
+        // 1. Count today bookings
         const todayBookingsCount = await tx.booking.count({
           where: {
             startTime: {
@@ -135,7 +128,7 @@ export class AdminDashboardRepository implements AdminDashboardRepositoryContrac
           },
         });
 
-        // 3. Revenue & counts follow startTime in [startDate, endDate) for parity with /admin/revenue
+        // 2. Revenue & counts follow startTime in [startDate, endDate) for parity with /admin/revenue
         // and CSV export; occupancy keeps overlap intervals over AVAILABLE room-time.
         const revenueWhere: Prisma.BookingWhereInput = {
           startTime: { gte: startDate, lt: endDate },
@@ -186,8 +179,6 @@ export class AdminDashboardRepository implements AdminDashboardRepositoryContrac
         );
 
         return {
-          totalAvailableRooms,
-          totalRooms,
           todayBookingsCount,
           periodBookingsCount,
           bookedMinutes,
@@ -474,7 +465,7 @@ export class AdminDashboardRepository implements AdminDashboardRepositoryContrac
         id: room.id,
         name: room.name,
         capacity: room.capacity,
-        pricePerHour: room.pricePerHour.toString(),
+        pricePerHour: formatDecimalAmount(room.pricePerHour),
         status: room.status,
         slots,
         bookings,

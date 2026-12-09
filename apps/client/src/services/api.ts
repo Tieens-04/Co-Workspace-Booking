@@ -124,19 +124,3 @@ apiClient.interceptors.response.use(
     return Promise.reject(error);
   },
 );
-
-export interface HealthCheckData {
-  status: string;
-  timestamp: string;
-  uptime: number;
-  service: string;
-}
-
-export const getHealthCheck = async () => {
-  const response = await apiClient.get<{
-    success: boolean;
-    message: string;
-    data: HealthCheckData;
-  }>('/health');
-  return response.data;
-};

@@ -8,6 +8,7 @@ import {
   RoomStatus,
 } from '@prisma/client';
 import prisma from '../utils/prisma.util.js';
+import { formatDecimalAmount } from '../utils/money.util.js';
 import { escapeMysqlLike } from '../utils/mysql-like.util.js';
 import { summarizeRevenueGroups, toRevenueGroups } from '../utils/booking-revenue.util.js';
 import { lockRoomRow, type LockedRoomRecord } from './room.repository.js';
@@ -504,20 +505,12 @@ export type BookingReadRecord = Prisma.BookingGetPayload<{
   select: typeof bookingReadSelect;
 }>;
 
-export const formatAmount = (amt: unknown): string =>
-  amt &&
-  typeof amt === 'object' &&
-  'toFixed' in amt &&
-  typeof (amt as { toFixed: (digits: number) => string }).toFixed === 'function'
-    ? (amt as { toFixed: (digits: number) => string }).toFixed(2)
-    : Number(amt).toFixed(2);
-
 export function mapBookingRecordToDto(
   record: BookingReadRecord,
   closures: readonly ClosureOverlapCandidate[] = [],
   now: Date = new Date(),
 ): BookingResponseDto {
-  const totalAmount = formatAmount(record.totalAmount);
+  const totalAmount = formatDecimalAmount(record.totalAmount);
   const unavailability = resolveBookingRoomUnavailability(record, closures, undefined, now);
 
   return {
@@ -540,7 +533,7 @@ export function mapBookingRecordToDto(
     cancellationReason: record.cancellationReason ?? null,
     cancelledAt: record.cancelledAt ?? null,
     cancelledBy: record.cancelledBy ?? null,
-    refundedAmount: formatAmount(record.refundedAmount),
+    refundedAmount: formatDecimalAmount(record.refundedAmount),
     ...unavailability,
     isOngoing: isBookingOngoing(record, now),
     seriesId: record.seriesId ?? null,
@@ -649,7 +642,7 @@ export function mapAdminBookingRecordToDto(
   closures: readonly ClosureOverlapCandidate[] = [],
   now: Date = new Date(),
 ): AdminBookingResponseDto {
-  const totalAmount = formatAmount(record.totalAmount);
+  const totalAmount = formatDecimalAmount(record.totalAmount);
   const unavailability = resolveBookingRoomUnavailability(record, closures, undefined, now);
 
   const customer: AdminBookingCustomerDto = record.user
@@ -685,11 +678,11 @@ export function mapAdminBookingRecordToDto(
     cancellationReason: record.cancellationReason ?? null,
     cancelledAt: record.cancelledAt ?? null,
     cancelledBy: record.cancelledBy ?? null,
-    refundedAmount: formatAmount(record.refundedAmount),
+    refundedAmount: formatDecimalAmount(record.refundedAmount),
     refunds: record.refunds
       ? record.refunds.map((r) => ({
           id: r.id,
-          amount: formatAmount(r.amount),
+          amount: formatDecimalAmount(r.amount),
           method: r.method,
           reason: r.reason,
           actorId: r.actorId,
@@ -1284,14 +1277,14 @@ export class BookingRepository
           roomId: lockedBooking.room_id,
           startTime: existingStartDate.toISOString(),
           endTime: existingEndDate.toISOString(),
-          totalAmount: formatAmount(lockedBooking.total_amount),
+          totalAmount: formatDecimalAmount(lockedBooking.total_amount),
         },
         after: {
           bookingCode: updated.bookingCode,
           roomId: updated.room.id,
           startTime: updated.startTime.toISOString(),
           endTime: updated.endTime.toISOString(),
-          totalAmount: formatAmount(updated.totalAmount),
+          totalAmount: formatDecimalAmount(updated.totalAmount),
         },
       });
 
@@ -1493,7 +1486,7 @@ export class BookingRepository
             roomId: lockedBooking.room_id,
             startTime: existingStartDate.toISOString(),
             endTime: existingEndDate.toISOString(),
-            totalAmount: formatAmount(lockedBooking.total_amount),
+            totalAmount: formatDecimalAmount(lockedBooking.total_amount),
             ...(input.note !== undefined ? { note: lockedBooking.note } : {}),
           },
           after: {
@@ -1501,7 +1494,7 @@ export class BookingRepository
             roomId: updated.room.id,
             startTime: updated.startTime.toISOString(),
             endTime: updated.endTime.toISOString(),
-            totalAmount: formatAmount(updated.totalAmount),
+            totalAmount: formatDecimalAmount(updated.totalAmount),
             reason: input.reason,
             ...(input.note !== undefined ? { note: updated.note } : {}),
             ...(isPaidWithDelta
@@ -1776,12 +1769,12 @@ export class BookingRepository
           entityId: id,
           before: {
             paymentStatus: locked.payment_status,
-            refundedAmount: formatAmount(currentRefunded),
+            refundedAmount: formatDecimalAmount(currentRefunded),
           },
           after: {
             paymentStatus: newPaymentStatus,
-            refundedAmount: formatAmount(newRefundedAmount),
-            refundAmount: formatAmount(refundAmount),
+            refundedAmount: formatDecimalAmount(newRefundedAmount),
+            refundAmount: formatDecimalAmount(refundAmount),
             method: input.method,
             reason: input.reason,
           },

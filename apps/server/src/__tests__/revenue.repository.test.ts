@@ -45,7 +45,6 @@ describe('Revenue repositories: cancelled payments', () => {
     database.booking.findMany.mockResolvedValue(records);
     database.booking.groupBy.mockResolvedValue(groupBookingsByStatusAndPayment(records));
     database.booking.count.mockResolvedValue(3);
-    database.room.count.mockResolvedValue(1);
     database.room.findMany.mockResolvedValue([
       {
         id: 'room-1',
@@ -82,5 +81,6 @@ describe('Revenue repositories: cancelled payments', () => {
       bookedMinutes: 60,
       statusBreakdown: { cancelled: 2, confirmed: 1 },
     });
+    expect(database.room.count).not.toHaveBeenCalled();
   });
 });

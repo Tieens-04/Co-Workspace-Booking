@@ -1,15 +1,10 @@
 import { AppError } from '../utils/error.util.js';
+import { hashOpaqueToken, OPAQUE_TOKEN_PATTERN } from '../utils/token.util.js';
 import {
   emailVerificationRepository,
   EmailVerificationRepository,
-  hashVerificationToken,
-  VERIFICATION_TOKEN_TTL_MINUTES,
 } from '../repositories/email-verification.repository.js';
 import { emailOutboxService, EmailOutboxService } from './email-outbox.service.js';
-
-export { hashVerificationToken, VERIFICATION_TOKEN_TTL_MINUTES };
-
-const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 export class EmailVerificationService {
   constructor(
@@ -18,7 +13,7 @@ export class EmailVerificationService {
   ) {}
 
   async verifyEmail(token: string, now = new Date()): Promise<{ userId: string }> {
-    if (!token || !TOKEN_PATTERN.test(token)) {
+    if (!token || !OPAQUE_TOKEN_PATTERN.test(token)) {
       throw new AppError(
         'INVALID_VERIFICATION_TOKEN',
         'Liên kết xác thực không hợp lệ hoặc đã hết hạn',
@@ -26,7 +21,7 @@ export class EmailVerificationService {
       );
     }
 
-    const result = await this.repo.consumeToken(hashVerificationToken(token), now);
+    const result = await this.repo.consumeToken(hashOpaqueToken(token), now);
     if (!result) {
       throw new AppError(
         'INVALID_VERIFICATION_TOKEN',

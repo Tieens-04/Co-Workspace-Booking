@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { registerPhoneSchema } from './phone.validator.js';
+import { OPAQUE_TOKEN_PATTERN } from '../utils/token.util.js';
 import {
   PASSWORD_MAX_BYTES,
   PASSWORD_POLICY_MESSAGES,
@@ -75,15 +76,14 @@ export const forgotPasswordSchema = z.object({ email: emailSchema }).strict();
 
 export const resetPasswordSchema = z
   .object({
-    // 32 random bytes encoded as base64url (43 characters).
-    token: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Liên kết đặt lại mật khẩu không hợp lệ'),
+    token: z.string().regex(OPAQUE_TOKEN_PATTERN, 'Liên kết đặt lại mật khẩu không hợp lệ'),
     newPassword: newPasswordSchema,
   })
   .strict();
 
 export const verifyEmailSchema = z
   .object({
-    token: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Liên kết xác thực không hợp lệ'),
+    token: z.string().regex(OPAQUE_TOKEN_PATTERN, 'Liên kết xác thực không hợp lệ'),
   })
   .strict();
 

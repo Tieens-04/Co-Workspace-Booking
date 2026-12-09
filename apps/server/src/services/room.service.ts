@@ -17,6 +17,7 @@ import {
   RoomAvailabilityResponseData,
 } from '../types/room.type.js';
 import { AppError } from '../utils/error.util.js';
+import { formatDecimalAmount } from '../utils/money.util.js';
 import { getDayBounds, generateAvailabilitySlots } from '../utils/room-availability.util.js';
 import { ENV } from '../config/env.config.js';
 import {
@@ -25,18 +26,6 @@ import {
   validateBookingTime,
 } from '../utils/booking-time.util.js';
 import { BUSINESS_TIMEZONE } from '../utils/booking-code.util.js';
-
-export function formatPrice(price: unknown): string {
-  if (
-    price &&
-    typeof price === 'object' &&
-    'toFixed' in price &&
-    typeof (price as { toFixed: (digits: number) => string }).toFixed === 'function'
-  ) {
-    return (price as { toFixed: (digits: number) => string }).toFixed(2);
-  }
-  return Number(price).toFixed(2);
-}
 
 function resolveCoverImage(images: SelectedRoomImage[]): string | null {
   if (!images || images.length === 0) {
@@ -95,7 +84,7 @@ export function toRoomDetailDto(room: RoomDetailRecord): RoomDetail {
     name: room.name,
     description: room.description,
     capacity: room.capacity,
-    pricePerHour: formatPrice(room.pricePerHour),
+    pricePerHour: formatDecimalAmount(room.pricePerHour),
     status: room.status,
     images: mapImages(room.images),
     amenities: mapAmenities(room.amenities),
@@ -119,7 +108,7 @@ export class RoomService {
       id: room.id,
       name: room.name,
       capacity: room.capacity,
-      pricePerHour: formatPrice(room.pricePerHour),
+      pricePerHour: formatDecimalAmount(room.pricePerHour),
       status: room.status,
       coverImage: resolveCoverImage(room.images),
       amenities: mapAmenities(room.amenities),

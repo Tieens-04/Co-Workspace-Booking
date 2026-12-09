@@ -1,12 +1,9 @@
-import { randomBytes, createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import prisma from '../utils/prisma.util.js';
+import { generateOpaqueToken, hashOpaqueToken } from '../utils/token.util.js';
 import { enqueueAccountEmail } from './email-outbox.repository.js';
 
 export const VERIFICATION_TOKEN_TTL_MINUTES = 30;
-
-export const hashVerificationToken = (token: string): string =>
-  createHash('sha256').update(token, 'utf8').digest('hex');
 
 export type IssueVerificationTokenResult =
   | {
@@ -53,8 +50,8 @@ export class EmailVerificationRepository {
         where: { userId, expiresAt: { lte: now } },
       });
 
-      const token = randomBytes(32).toString('base64url');
-      const tokenHash = hashVerificationToken(token);
+      const token = generateOpaqueToken();
+      const tokenHash = hashOpaqueToken(token);
       const expiresAt = new Date(now.getTime() + VERIFICATION_TOKEN_TTL_MINUTES * 60 * 1000);
 
       await tx.emailVerificationToken.create({

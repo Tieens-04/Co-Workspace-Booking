@@ -7,7 +7,6 @@ import {
   parseVnDateTimeLocalToUtc,
   isSlotAligned,
   isValidVnCalendarDate,
-  getCoveredVnDates,
   parsePriceToCents,
   calculateEstimatedTotal,
   validateBookingSelection,
@@ -65,28 +64,6 @@ describe('bookingTime utility', () => {
       expect(parseVnDateTimeLocalToUtc('2026-10-25T24:00')).toBeNull();
       expect(parseVnDateTimeLocalToUtc('2026-10-25T10:60')).toBeNull();
       expect(parseVnDateTimeLocalToUtc('2026-10-25T10:00:60')).toBeNull();
-    });
-  });
-
-  describe('Covered Dates for Selection', () => {
-    it('returns single date for range within the same day', () => {
-      const start = new Date('2026-10-25T02:00:00.000Z'); // 09:00 VN
-      const end = new Date('2026-10-25T04:00:00.000Z'); // 11:00 VN
-      expect(getCoveredVnDates(start, end)).toEqual(['2026-10-25']);
-    });
-
-    it('returns single date when range ends exactly at midnight (00:00 next day)', () => {
-      // 23:00 VN on 2026-10-25 to 00:00 VN on 2026-10-26 (16:00 to 17:00 UTC on 2026-10-25)
-      const start = new Date('2026-10-25T16:00:00.000Z'); // 23:00 VN
-      const end = new Date('2026-10-25T17:00:00.000Z'); // 00:00 VN next day
-      expect(getCoveredVnDates(start, end)).toEqual(['2026-10-25']);
-    });
-
-    it('returns two dates when range spans overnight past midnight', () => {
-      // 23:00 VN on 2026-10-25 to 01:00 VN on 2026-10-26
-      const start = new Date('2026-10-25T16:00:00.000Z'); // 23:00 VN
-      const end = new Date('2026-10-25T18:00:00.000Z'); // 01:00 VN
-      expect(getCoveredVnDates(start, end)).toEqual(['2026-10-25', '2026-10-26']);
     });
   });
 

@@ -24,6 +24,7 @@ import {
   shiftBookingOccurrence,
 } from '../utils/booking-series.util.js';
 import { BookingIdempotency, idempotencyKeyReused } from '../utils/idempotency.util.js';
+import { formatDecimalAmount } from '../utils/money.util.js';
 import { lockRoomRow, type LockedRoomRecord } from './room.repository.js';
 import { AuditActor, recordAuditEvent } from './audit.repository.js';
 import {
@@ -57,7 +58,6 @@ import {
   bookingReadSelect,
   bookingRepository,
   cancelPendingPaymentIntents,
-  formatAmount,
   loadOverlappingClosuresForConfirmed,
   lockBookableCustomer,
   mapAdminBookingRecordToDto,
@@ -1359,7 +1359,7 @@ export class BookingSeriesRepository {
               roomId: p.booking.room_id,
               startTime: p.oldStart.toISOString(),
               endTime: p.oldEnd.toISOString(),
-              totalAmount: formatAmount(p.oldTotalAmount),
+              totalAmount: formatDecimalAmount(p.oldTotalAmount),
             })),
           },
           after: {

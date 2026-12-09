@@ -8,7 +8,7 @@ import {
   SeriesIntervalWeeks,
 } from '../utils/booking-series.util.js';
 
-const noteSchema = z
+export const noteSchema = z
   .union([z.string().trim().max(500, 'Ghi chú không được vượt quá 500 ký tự'), z.null()])
   .optional()
   .transform((val) => {
