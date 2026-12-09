@@ -52,6 +52,9 @@ enum EmailOutboxKind {
   EMAIL_VERIFICATION
   PAYMENT_RECEIPT
   BOOKING_ROOM_UNAVAILABLE
+  BOOKING_SERIES_CONFIRMATION
+  BOOKING_SERIES_CANCELLATION
+  BOOKING_SERIES_RESCHEDULED
 }
 
 enum PaymentMethod {
@@ -94,6 +97,7 @@ model User {
   updatedAt    DateTime @updatedAt @map("updated_at")
 
   bookings                Booking[]
+  bookingSeries           BookingSeries[]
   passwordResetTokens     PasswordResetToken[]
   emailVerificationTokens EmailVerificationToken[]
   emailOutbox             EmailOutbox[]
@@ -145,6 +149,7 @@ model Room {
   images        RoomImage[]
   amenities     RoomAmenity[]
   bookings      Booking[]
+  bookingSeries BookingSeries[]
   statusHistory RoomStatusHistory[]
   closures      Closure[]
 
@@ -205,6 +210,33 @@ model RoomImage {
   @@map("room_images")
 }
 
+model BookingSeries {
+  id                   String   @id @default(uuid())
+  userId               String?  @map("user_id")
+  guestName            String?  @map("guest_name") @db.VarChar(191)
+  guestPhone           String?  @map("guest_phone") @db.VarChar(191)
+  roomId               String   @map("room_id")
+  intervalWeeks        Int      @map("interval_weeks")
+  requestedOccurrences Int      @map("requested_occurrences")
+  anchorStartTime      DateTime @map("anchor_start_time")
+  anchorEndTime        DateTime @map("anchor_end_time")
+  idempotencyScope     String?  @map("idempotency_scope") @db.VarChar(191)
+  idempotencyKey       String?  @map("idempotency_key") @db.VarChar(64)
+  idempotencyHash      String?  @map("idempotency_hash") @db.Char(64)
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  user        User?         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  room        Room          @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  bookings    Booking[]
+  emailOutbox EmailOutbox[]
+
+  @@unique([idempotencyScope, idempotencyKey], map: "booking_series_idempotency_scope_key_key")
+  @@index([userId, createdAt], map: "booking_series_user_id_created_at_idx")
+  @@index([roomId], map: "booking_series_room_id_idx")
+  @@map("booking_series")
+}
+
 model Booking {
   id                        String         @id @default(uuid())
   bookingCode               String         @unique @map("booking_code") // e.g. CS-20260915-ABCD
@@ -230,6 +262,8 @@ model Booking {
 
   guestName  String? @map("guest_name") @db.VarChar(191)
   guestPhone String? @map("guest_phone") @db.VarChar(191)
+  seriesId   String? @map("series_id")
+  seriesIndex Int?   @map("series_index")
 
   // CWB-66: retry identification. Scope is `user:<id>` / `admin:<id>`; hash is SHA-256 of the
   // normalized create payload so a reused key with a different payload is rejected.
@@ -239,6 +273,7 @@ model Booking {
 
   user           User?           @relation(fields: [userId], references: [id], onDelete: Restrict)
   room           Room            @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  series         BookingSeries?  @relation(fields: [seriesId], references: [id], onDelete: Restrict)
   emailOutbox    EmailOutbox[]
   refunds        Refund[]
   paymentIntents PaymentIntent[]
@@ -250,6 +285,7 @@ model Booking {
   @@index([startTime, id])
   @@index([paymentStatus, startTime, id], map: "bookings_payment_status_start_time_id_idx")
   @@index([status, attendanceTrackingEnabled, checkedInAt, endTime], map: "bookings_attendance_no_show_idx")
+  @@index([seriesId, seriesIndex], map: "bookings_series_id_series_index_idx")
   @@map("bookings")
 }
 
@@ -296,8 +332,10 @@ model EmailOutbox {
   id            String            @id @default(uuid())
   kind          EmailOutboxKind
   bookingId     String?           @map("booking_id")
+  seriesId      String?           @map("series_id")
   eventKey      String            @default("") @map("event_key") @db.VarChar(191)
   booking       Booking?          @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  series        BookingSeries?    @relation(fields: [seriesId], references: [id], onDelete: Cascade)
   userId        String?           @map("user_id")
   user          User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
   status        EmailOutboxStatus @default(QUEUED)
@@ -309,8 +347,10 @@ model EmailOutbox {
   updatedAt     DateTime          @updatedAt @map("updated_at")
 
   @@unique([kind, bookingId, eventKey], map: "email_outbox_kind_booking_event_key")
+  @@unique([kind, seriesId, eventKey], map: "email_outbox_kind_series_event_key")
   @@index([status, nextAttemptAt])
   @@index([bookingId])
+  @@index([seriesId], map: "email_outbox_series_id_idx")
   @@index([userId])
   @@map("email_outbox")
 }
