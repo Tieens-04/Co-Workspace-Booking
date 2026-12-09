@@ -53,7 +53,7 @@ export const RoomsPage: React.FC = () => {
   const location = useLocation();
   const isMobile = useMediaQuery(MOBILE_FILTERS_QUERY);
   // Same inertial wheel scrolling as the landing; the filter rail keeps native scroll.
-  useSmoothScroll();
+  const { scrollTo } = useSmoothScroll();
   const [filtersOpen, setFiltersOpen] = useState<boolean>(false);
   const [maxAdvanceDays, setMaxAdvanceDays] = useState<number>(DEFAULT_MAX_ADVANCE_DAYS);
   const maxAdvanceDaysRef = useRef<number>(maxAdvanceDays);
@@ -458,10 +458,7 @@ export const RoomsPage: React.FC = () => {
   const scrollToResults = () => {
     const results = resultsRef.current;
     if (!results || results.getBoundingClientRect().top >= 0) return;
-    const reduceMotion =
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    results.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+    scrollTo(results);
   };
 
   const handleSortChange = (newSort: RoomSortOption) => {

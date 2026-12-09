@@ -16,7 +16,6 @@ import { AmenityIcon } from '../components/rooms/AmenityIcon';
 import { RoomGallery } from '../components/rooms/RoomGallery';
 import { MobileBookingBar } from '../components/rooms/MobileBookingBar';
 import { MOBILE_FILTERS_QUERY, useMediaQuery } from '../components/rooms/useMediaQuery';
-import { SplitReveal } from '../components/editorial/SplitReveal';
 
 const BOOKING_PANEL_ID = 'booking-panel';
 
@@ -173,15 +172,7 @@ export const RoomDetailPage: React.FC = () => {
           <header className="flex flex-col gap-4 border-b pb-6 sm:flex-row sm:items-end sm:justify-between">
             <div className="grid min-w-0 gap-3">
               <p className="eyebrow">Không gian làm việc</p>
-              <SplitReveal
-                key={activeRoom.id}
-                as="h1"
-                by="chars"
-                trigger="mount"
-                className="text-display-lg font-bold"
-              >
-                {activeRoom.name}
-              </SplitReveal>
+              <h1 className="text-display-lg font-bold wrap-anywhere">{activeRoom.name}</h1>
             </div>
             <StatusBadge
               kind="room"

@@ -56,22 +56,29 @@ and are always paired with a text label.
 - **Marketing (GSAP + ScrollTrigger + SplitText, lazy-loaded, discovery pages only)** — v2,
   2026-10-20, after feedback that v1 felt too static compared with the reference:
   - `SplitReveal`: characters / words rise out of a clipped line (`mask: 'lines'`), expo-out
-    ~1 s, 22 ms per char. Hero h1 and section titles, `/rooms` and room-detail titles. SplitText
-    keeps an `aria-label` with the full sentence; `.split-line-mask` padding protects Vietnamese
-    stacked diacritics.
-  - `RevealImage`: curtain reveal (clip-path bottom → top, 1.3 s) while the picture settles from
-    1.18×, plus ±4 % desktop parallax. Hero (on mount) and featured rooms (on scroll).
+    ~1 s, 22 ms per char. Used on Hero h1, landing section titles, and `/rooms` heading
+    (`RoomDetailPage` uses a plain `<h1>` so booking screens never pull GSAP). SplitText keeps an
+    `aria-label` with the full sentence, stops `autoSplit` once the reveal starts and reverts on
+    completion so window resizes never replay the animation; `.split-line-mask` padding protects
+    Vietnamese stacked diacritics.
+  - `ParallaxImage` & `RevealImage`: Hero photo uses `ParallaxImage` (unclipped immediate LCP
+    with gentle 1.04× settle + ±3 % desktop parallax); `RevealImage` curtain reveal (clip-path
+    bottom → top, 1.3 s, 1.18× settle, ±4 % desktop parallax) is used for featured rooms (on
+    scroll).
   - `ScrubText`: closing statement words brighten 20 % → 100 % with scroll.
   - `DrawRule`: hairlines draw left → right; step numbers rise per digit.
   - Hero headline drifts up and fades slightly as the photo scrolls in (desktop, scrub).
   - Footer wordmark letters rise via CSS + IntersectionObserver (no GSAP in the shared layout).
   - **Lenis** inertial wheel scrolling on `/` and `/rooms` only (`useSmoothScroll`): touch keeps
-    native momentum, dialogs/sheets/menus and `[data-lenis-prevent]` scroll natively, destroyed on
-    unmount so booking/admin screens are never affected.
+    native momentum, dialogs/sheets/menus and `[data-lenis-prevent]` scroll natively, and the
+    instance calls `destroy()` on unmount when routes change (so `ScrollToTop` resets native
+    scroll cleanly without pulling `lenis` into the initial bundle). `useSmoothScroll` exposes
+    `scrollTo` (used by `/rooms` pagination, respecting `prefers-reduced-motion`).
   - Everything is gated by `gsap.matchMedia('(prefers-reduced-motion: no-preference)')`; with
     reduced motion there is no split, no curtain, no Lenis and all content is visible.
-- **Product (Motion / CSS)**: 120–220 ms feedback, sliding selection pills, value swaps, dialog
-  fades. No scroll motion, parallax or stagger in booking forms or admin tables.
+- **Product (Motion / CSS)**: `LazyMotion` loads `domAnimation` (not `domMax`); 120–220 ms
+  feedback, pure-CSS selection indicators (`AuthTabs`, `SegmentedControl`, `AdminNav`), value swaps,
+  dialog fades. No scroll motion, parallax or stagger in booking forms or admin tables.
 - Route change is an opacity-only fade (no transform, so sticky panels are unaffected), keyed by
   pathname so filter/query changes never re-enter a page.
 - Public/admin route entrances start after the lazy page resolves; loading feedback stays visible

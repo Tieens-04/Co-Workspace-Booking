@@ -120,6 +120,40 @@ describe('HomePage landing', () => {
     );
   });
 
+  it('renders the hero LCP image immediately without clipPath hiding even with motion enabled', async () => {
+    const matchMediaSpy = vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+      matches: query.includes('prefers-reduced-motion: no-preference'),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }));
+
+    try {
+      renderAt();
+      const hero = screen.getByRole('region', { name: 'Không gian cho ý tưởng lớn.' });
+      const heroImage = await within(hero).findByRole('img', {
+        name: 'Không gian Focus Room Creative',
+      });
+      expect(heroImage).toHaveAttribute('loading', 'eager');
+      expect(heroImage).toHaveAttribute('fetchpriority', 'high');
+
+      const figure = heroImage.closest('figure');
+      for (
+        let node: HTMLElement | null = heroImage;
+        node && node !== figure;
+        node = node.parentElement
+      ) {
+        expect(node.style.clipPath).toBe('');
+      }
+    } finally {
+      matchMediaSpy.mockRestore();
+    }
+  });
+
   it('features up to three rooms from the API with price, capacity and detail links', async () => {
     vi.mocked(roomApi.getRooms).mockResolvedValue(roomsResponse(rooms.slice(0, 3)));
     renderAt();

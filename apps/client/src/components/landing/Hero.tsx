@@ -2,8 +2,7 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Reveal } from '@/components/editorial/Reveal';
-import { RevealImage } from '@/components/editorial/RevealImage';
+import { ParallaxImage, Reveal } from '@/components/editorial/Reveal';
 import { SplitReveal } from '@/components/editorial/SplitReveal';
 import { DESKTOP_MOTION_OK, gsap, useGSAP } from '@/lib/gsap';
 import type { RoomListItem } from '../../types/room';
@@ -18,8 +17,8 @@ interface HeroProps {
 
 /**
  * Light hero: oversized headline whose letters rise out of their lines, the lead + CTA beside it
- * (in the first viewport on desktop and phone), then a wide real room photo that opens like a
- * curtain. On desktop the headline drifts up as the photo scrolls in.
+ * (in the first viewport on desktop and phone), then a wide real room photo that settles gently on
+ * load. On desktop the headline drifts up as the photo scrolls in.
  */
 export function Hero({ room, status }: HeroProps) {
   const headRef = useRef<HTMLDivElement>(null);
@@ -120,16 +119,14 @@ function HeroPhoto({ room }: { room: RoomListItem | undefined }) {
   }
 
   return (
-    <RevealImage trigger="mount" delay={0.35} parallax className={frame}>
-      <img
-        src={room.coverImage}
-        alt={`Không gian ${room.name}`}
-        loading="eager"
-        fetchPriority="high"
-        decoding="async"
-        onError={() => setFailed(true)}
-        className="size-full object-cover"
-      />
-    </RevealImage>
+    <ParallaxImage
+      frameClassName={frame}
+      src={room.coverImage}
+      alt={`Không gian ${room.name}`}
+      loading="eager"
+      fetchPriority="high"
+      decoding="async"
+      onError={() => setFailed(true)}
+    />
   );
 }

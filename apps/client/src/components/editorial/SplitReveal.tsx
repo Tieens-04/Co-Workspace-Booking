@@ -18,7 +18,9 @@ interface SplitRevealProps extends React.HTMLAttributes<HTMLElement> {
 /**
  * Masked text reveal: each char / word / line rises out of a clipped line (the "architecture
  * studio" headline effect). SplitText keeps an aria-label with the full sentence and re-splits on
- * resize and font load. Without JS, with reduced motion, or in tests the text renders untouched.
+ * resize and font load only until the reveal starts, then reverts to plain text on completion so
+ * window resizes never replay the animation. Without JS, with reduced motion, or in tests the text
+ * renders untouched.
  */
 export function SplitReveal({
   as = 'div',
@@ -38,6 +40,9 @@ export function SplitReveal({
       if (!el || typeof window.matchMedia !== 'function') return;
       const mm = gsap.matchMedia();
       mm.add(MOTION_OK, () => {
+        let hasStarted = false;
+        let isSplitting = false;
+        let isCreated = false;
         const split = SplitText.create(el, {
           type: by === 'chars' ? 'lines,words,chars' : by === 'words' ? 'lines,words' : 'lines',
           mask: 'lines',
@@ -45,18 +50,46 @@ export function SplitReveal({
           autoSplit: true,
           aria: 'auto',
           onSplit(self) {
-            const targets = by === 'chars' ? self.chars : by === 'words' ? self.words : self.lines;
-            return gsap.from(targets, {
-              yPercent: 110,
-              duration,
-              delay,
-              ease: REVEAL_EASE,
-              stagger: stagger ?? (by === 'chars' ? 0.022 : by === 'words' ? 0.05 : 0.09),
-              scrollTrigger:
-                trigger === 'scroll' ? { trigger: el, start: 'top 88%', once: true } : undefined,
-            });
+            if (hasStarted) {
+              self.revert();
+              if (isCreated) queueMicrotask(() => self.kill());
+              return;
+            }
+            isSplitting = true;
+            try {
+              const markStarted = () => {
+                if (hasStarted) return;
+                hasStarted = true;
+                // Stop autoSplit ResizeObserver / font-load re-splits once the reveal begins.
+                self.kill();
+                if (isSplitting && isCreated) {
+                  queueMicrotask(() => self.kill());
+                }
+              };
+              const targets =
+                by === 'chars' ? self.chars : by === 'words' ? self.words : self.lines;
+              return gsap.from(targets, {
+                yPercent: 110,
+                duration,
+                delay,
+                ease: REVEAL_EASE,
+                stagger: stagger ?? (by === 'chars' ? 0.022 : by === 'words' ? 0.05 : 0.09),
+                onStart: markStarted,
+                onComplete: () => {
+                  self.revert();
+                },
+                scrollTrigger:
+                  trigger === 'scroll'
+                    ? { trigger: el, start: 'top 88%', once: true, onEnter: markStarted }
+                    : undefined,
+              });
+            } finally {
+              isSplitting = false;
+            }
           },
         });
+        isCreated = true;
+        if (hasStarted) split.kill();
         return () => split.revert();
       });
       return () => mm.revert();

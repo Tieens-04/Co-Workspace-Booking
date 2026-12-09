@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import Lenis from 'lenis';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { RoomsPage } from '../pages/RoomsPage';
 import { PublicLayout } from '../layouts/PublicLayout';
@@ -464,6 +465,61 @@ describe('Room Discovery - RoomsPage (/rooms)', () => {
         expect.any(AbortSignal),
       );
     });
+  });
+
+  it('scrolls to results via Lenis on pagination only when results are scrolled above the viewport', async () => {
+    vi.mocked(roomApi.getRooms).mockImplementation((params) =>
+      Promise.resolve(mockRoomsResponse(mockRoomsData, 25, 3, params?.page ?? 1)),
+    );
+    const matchMediaSpy = vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+      matches: query.includes('pointer: fine'),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }));
+    const lenisScrollToSpy = vi.spyOn(Lenis.prototype, 'scrollTo').mockImplementation(() => {});
+
+    let unmountPage: (() => void) | null = null;
+    try {
+      const rendered = renderComponent();
+      unmountPage = rendered.unmount;
+
+      await screen.findByText('Focus Room Creative');
+      const resultsSection = screen.getByRole('region', { name: 'Danh sách phòng làm việc' });
+      let currentTop = 120;
+      vi.spyOn(resultsSection, 'getBoundingClientRect').mockImplementation(
+        () => ({ top: currentTop }) as DOMRect,
+      );
+
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: /Trang sau/i }));
+      await waitFor(() => {
+        expect(roomApi.getRooms).toHaveBeenCalledWith(
+          expect.objectContaining({ page: 2 }),
+          expect.any(AbortSignal),
+        );
+      });
+      await screen.findByText('Trang 2 / 3');
+      expect(lenisScrollToSpy).not.toHaveBeenCalled();
+
+      currentTop = -200;
+      await user.click(screen.getByRole('button', { name: /Trang sau/i }));
+      await waitFor(() => {
+        expect(roomApi.getRooms).toHaveBeenCalledWith(
+          expect.objectContaining({ page: 3 }),
+          expect.any(AbortSignal),
+        );
+      });
+      expect(lenisScrollToSpy).toHaveBeenCalledWith(resultsSection, { immediate: false });
+    } finally {
+      unmountPage?.();
+      lenisScrollToSpy.mockRestore();
+      matchMediaSpy.mockRestore();
+    }
   });
 
   describe('Navigation links and roles', () => {

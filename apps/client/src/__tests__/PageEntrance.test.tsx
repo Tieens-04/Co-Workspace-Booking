@@ -1,6 +1,6 @@
 import { lazy, type ComponentType } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { LazyMotion, MotionConfig, MotionGlobalConfig, domMax } from 'motion/react';
+import { LazyMotion, MotionConfig, MotionGlobalConfig, domAnimation } from 'motion/react';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PublicLayout } from '../layouts/PublicLayout';
@@ -50,7 +50,7 @@ describe('page entrances', () => {
           }),
       );
       render(
-        <LazyMotion features={domMax} strict>
+        <LazyMotion features={domAnimation} strict>
           <MotionConfig reducedMotion="never">
             <MemoryRouter initialEntries={[path]}>
               <Routes>
