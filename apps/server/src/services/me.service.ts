@@ -2,6 +2,7 @@ import { Role, User } from '@prisma/client';
 import { ENV } from '../config/env.config.js';
 import { AppError } from '../utils/error.util.js';
 import { comparePassword, hashPassword } from '../utils/password.util.js';
+import { getPasswordPolicyError } from '../utils/password-policy.util.js';
 import { generateToken } from '../utils/jwt.util.js';
 import {
   accountDeletedError,
@@ -67,6 +68,13 @@ export class MeService {
       throw new AppError('INVALID_CURRENT_PASSWORD', 'Mật khẩu hiện tại không chính xác', 400);
     }
     if (user.lockedAt) throw accountLockedError();
+
+    const policyError = getPasswordPolicyError(input.newPassword, user.email);
+    if (policyError) {
+      throw new AppError('VALIDATION_ERROR', 'Dữ liệu đầu vào không hợp lệ', 400, [
+        { field: 'newPassword', message: policyError },
+      ]);
+    }
 
     const result = await this.userRepo.updatePasswordHashAndRevokeSessions(
       userId,

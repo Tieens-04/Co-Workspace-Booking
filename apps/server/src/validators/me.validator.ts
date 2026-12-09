@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { passwordSchema } from './auth.validator.js';
+import { newPasswordSchema, passwordSchema } from './auth.validator.js';
 import { updateMePhoneSchema } from './phone.validator.js';
 
 /** Only contact details are editable; role, email, id and password hash are never accepted here. */
@@ -18,7 +18,7 @@ export const updateMeBodySchema = z
 export const changePasswordBodySchema = z
   .object({
     currentPassword: passwordSchema.min(1, 'Mật khẩu hiện tại không được để trống'),
-    newPassword: passwordSchema.min(8, 'Mật khẩu mới phải có ít nhất 8 ký tự'),
+    newPassword: newPasswordSchema,
   })
   .strict()
   .refine((data) => data.currentPassword !== data.newPassword, {

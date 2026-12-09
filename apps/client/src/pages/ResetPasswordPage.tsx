@@ -6,11 +6,28 @@ import { Card } from '@/components/ui/card';
 import { Field } from '@/components/common/Field';
 import { AuthNotice } from '../components/auth/AuthNotice';
 import { PasswordInput } from '../components/auth/PasswordInput';
+import { PasswordStrengthMeter } from '../components/auth/PasswordStrengthMeter';
 import { AuthContext } from '../context/auth-context-base';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { authApi } from '../services/auth.api';
+import {
+  extractApiFieldErrors,
+  extractZodFieldErrors,
+  omitFieldErrors,
+  resetPasswordSchema,
+} from '../utils/validation';
 
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
+type ResetErrorPayload = {
+  response?: {
+    data?: {
+      code?: string;
+      message?: string;
+      details?: unknown;
+    };
+  };
+};
 
 /** Sets a new password from the emailed one-time link (`/reset-password?token=...`). */
 export const ResetPasswordPage: React.FC = () => {
@@ -26,6 +43,7 @@ export const ResetPasswordPage: React.FC = () => {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -34,15 +52,15 @@ export const ResetPasswordPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
-    if (newPassword.length < 8) {
-      setError('Mật khẩu mới phải có ít nhất 8 ký tự.');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setError('Mật khẩu xác nhận không khớp.');
-      return;
-    }
+    setFieldErrors({});
     setError(null);
+
+    const validationResult = resetPasswordSchema.safeParse({ newPassword, confirmPassword });
+    if (!validationResult.success) {
+      setFieldErrors(extractZodFieldErrors(validationResult.error));
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       await authApi.resetPassword(token, newPassword);
@@ -50,9 +68,15 @@ export const ResetPasswordPage: React.FC = () => {
       auth?.clearLocalSession();
       setDone(true);
     } catch (err) {
-      const message = (err as { response?: { data?: { message?: string } } }).response?.data
-        ?.message;
-      setError(message || 'Không thể đặt lại mật khẩu. Vui lòng thử lại.');
+      const data = (err as ResetErrorPayload).response?.data;
+      if (data?.code === 'VALIDATION_ERROR' && Array.isArray(data.details)) {
+        const extracted = extractApiFieldErrors(data.details, ['newPassword', 'confirmPassword']);
+        if (Object.keys(extracted).length > 0) {
+          setFieldErrors(extracted);
+          return;
+        }
+      }
+      setError(data?.message || 'Không thể đặt lại mật khẩu. Vui lòng thử lại.');
     } finally {
       setIsSubmitting(false);
     }
@@ -87,26 +111,51 @@ export const ResetPasswordPage: React.FC = () => {
         ) : (
           <form onSubmit={handleSubmit} noValidate className="grid gap-5">
             {error && <AuthNotice tone="danger">{error}</AuthNotice>}
-            <Field id="reset-new-password" label="Mật khẩu mới" hint="Ít nhất 8 ký tự.">
-              <PasswordInput
-                visible={showPassword}
-                onToggleVisible={() => setShowPassword((v) => !v)}
-                showLabel="Hiện mật khẩu"
-                hideLabel="Ẩn mật khẩu"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                autoComplete="new-password"
-                disabled={isSubmitting}
+            <div className="grid gap-2">
+              <Field
+                id="reset-new-password"
+                label="Mật khẩu mới"
+                hint="Ít nhất 8 ký tự, tối đa 72 bytes."
+                error={fieldErrors.newPassword}
+              >
+                <PasswordInput
+                  visible={showPassword}
+                  onToggleVisible={() => setShowPassword((v) => !v)}
+                  showLabel="Hiện mật khẩu"
+                  hideLabel="Ẩn mật khẩu"
+                  value={newPassword}
+                  aria-describedby={newPassword ? 'reset-new-password-strength' : undefined}
+                  onChange={(e) => {
+                    setNewPassword(e.target.value);
+                    setFieldErrors((prev) =>
+                      omitFieldErrors(prev, 'newPassword', 'confirmPassword'),
+                    );
+                  }}
+                  autoComplete="new-password"
+                  disabled={isSubmitting}
+                />
+              </Field>
+              <PasswordStrengthMeter
+                id="reset-new-password-strength"
+                password={newPassword}
+                hideFeedback={Boolean(fieldErrors.newPassword)}
               />
-            </Field>
-            <Field id="reset-confirm-password" label="Nhập lại mật khẩu mới">
+            </div>
+            <Field
+              id="reset-confirm-password"
+              label="Nhập lại mật khẩu mới"
+              error={fieldErrors.confirmPassword}
+            >
               <PasswordInput
                 visible={showPassword}
                 onToggleVisible={() => setShowPassword((v) => !v)}
                 showLabel="Hiện mật khẩu"
                 hideLabel="Ẩn mật khẩu"
                 value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
+                onChange={(e) => {
+                  setConfirmPassword(e.target.value);
+                  setFieldErrors((prev) => omitFieldErrors(prev, 'confirmPassword'));
+                }}
                 autoComplete="new-password"
                 disabled={isSubmitting}
               />

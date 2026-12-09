@@ -367,13 +367,89 @@ describe('Password reset (CWB-64, real MySQL)', () => {
   });
 
   it.each([
-    [{ token: 'short', newPassword }],
-    [{ token: 'a'.repeat(43), newPassword: 'short' }],
-    [{ token: 'a'.repeat(43), newPassword, email: 'x@example.com' }],
-  ])('validates reset input %#', async (body) => {
+    { body: { token: 'short', newPassword }, field: 'token' },
+    { body: { token: 'a'.repeat(43), newPassword: 'short' }, field: 'newPassword' },
+    { body: { token: 'a'.repeat(43), newPassword: '12345678' }, field: 'newPassword' },
+    { body: { token: 'a'.repeat(43), newPassword: 'password' }, field: 'newPassword' },
+    { body: { token: 'a'.repeat(43), newPassword: '11111111' }, field: 'newPassword' },
+    { body: { token: 'a'.repeat(43), newPassword: 'a'.repeat(73) }, field: 'newPassword' },
+    { body: { token: 'a'.repeat(43), newPassword, email: 'x@example.com' }, field: '' },
+  ])('validates reset input %#', async ({ body, field }) => {
     const res = await request(app).post('/api/v1/auth/reset-password').send(body);
     expect(res.status).toBe(400);
     expect(res.body.code).toBe('VALIDATION_ERROR');
+    expect(res.body.details).toEqual([expect.objectContaining({ field })]);
+  });
+
+  it('rejects email-local password without consuming token, preserves anti-oracle for invalid/locked tokens, and allows Unicode passphrases (CWB-106)', async () => {
+    const shortTag = randomUUID().slice(0, 8);
+    const customEmail = `bob_${shortTag}@example.com`;
+    emails.push(customEmail);
+    const bob = await prisma.user.create({
+      data: {
+        email: customEmail,
+        passwordHash: await hashPassword(password),
+        fullName: 'Bob Test',
+      },
+    });
+    userIds.push(bob.id);
+
+    await passwordResetService.issueAndSend(bob.email);
+    const validToken = tokenFromLastEmail();
+
+    // 1. Invalid token + email-local password must return INVALID_RESET_TOKEN (no oracle)
+    const invalidTokenRes = await request(app)
+      .post('/api/v1/auth/reset-password')
+      .send({ token: 'z'.repeat(43), newPassword: `My_bob_${shortTag}_99!` });
+    expect(invalidTokenRes.status).toBe(400);
+    expect(invalidTokenRes.body.code).toBe('INVALID_RESET_TOKEN');
+
+    // 2. Valid token + email-local password -> 400 VALIDATION_ERROR without burning token or leaking email
+    const emailWeakPass = `My_bob_${shortTag}_99!`;
+    const weakRes = await request(app)
+      .post('/api/v1/auth/reset-password')
+      .send({ token: validToken, newPassword: emailWeakPass });
+    expect(weakRes.status).toBe(400);
+    expect(weakRes.body.code).toBe('VALIDATION_ERROR');
+    expect(weakRes.body.details).toEqual([
+      expect.objectContaining({ field: 'newPassword', message: expect.stringContaining('email') }),
+    ]);
+    expect(JSON.stringify(weakRes.body)).not.toContain(emailWeakPass);
+    expect(JSON.stringify(weakRes.body)).not.toContain(customEmail);
+
+    const tokenRow = await prisma.passwordResetToken.findUniqueOrThrow({
+      where: { tokenHash: hashResetToken(validToken) },
+    });
+    expect(tokenRow.usedAt).toBeNull();
+
+    // 3. Same token still works with a valid Unicode passphrase
+    const unicodePassphrase = 'cà phê sữa đá buổi sáng';
+    const okRes = await request(app)
+      .post('/api/v1/auth/reset-password')
+      .send({ token: validToken, newPassword: unicodePassphrase });
+    expect(okRes.status).toBe(200);
+
+    const loginRes = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: customEmail, password: unicodePassphrase });
+    expect(loginRes.status).toBe(200);
+
+    // 4. Replaying the already-consumed token with emailWeakPass returns INVALID_RESET_TOKEN (no oracle)
+    const consumedReplayRes = await request(app)
+      .post('/api/v1/auth/reset-password')
+      .send({ token: validToken, newPassword: emailWeakPass });
+    expect(consumedReplayRes.status).toBe(400);
+    expect(consumedReplayRes.body.code).toBe('INVALID_RESET_TOKEN');
+
+    // 5. Locked user holding an otherwise valid token gets INVALID_RESET_TOKEN even for email-local password
+    await passwordResetService.issueAndSend(bob.email);
+    const lockedUserToken = tokenFromLastEmail();
+    await prisma.user.update({ where: { id: bob.id }, data: { lockedAt: new Date() } });
+    const lockedRes = await request(app)
+      .post('/api/v1/auth/reset-password')
+      .send({ token: lockedUserToken, newPassword: emailWeakPass });
+    expect(lockedRes.status).toBe(400);
+    expect(lockedRes.body.code).toBe('INVALID_RESET_TOKEN');
   });
 
   it('rate limits forgot-password requests per client (429 after 5)', async () => {
