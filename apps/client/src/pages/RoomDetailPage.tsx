@@ -172,7 +172,7 @@ export const RoomDetailPage: React.FC = () => {
           <header className="flex flex-col gap-4 border-b pb-6 sm:flex-row sm:items-end sm:justify-between">
             <div className="grid min-w-0 gap-3">
               <p className="eyebrow">Không gian làm việc</p>
-              <h1 className="text-display-lg font-bold">{activeRoom.name}</h1>
+              <h1 className="text-display-lg font-bold wrap-anywhere">{activeRoom.name}</h1>
             </div>
             <StatusBadge
               kind="room"

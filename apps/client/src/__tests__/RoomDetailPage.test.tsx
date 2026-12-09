@@ -107,7 +107,9 @@ describe('RoomDetailPage', () => {
   it('renders room details, gallery, pricing, capacity, and amenities', async () => {
     renderComponent();
 
-    expect(await screen.findByText('Deluxe Meeting Space')).toBeInTheDocument();
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Deluxe Meeting Space' });
+    expect(heading).toBeInTheDocument();
+    expect(heading).toHaveClass('wrap-anywhere');
     expect(screen.getByText('250.000 đ/giờ')).toBeInTheDocument();
     expect(screen.getByText('8 người')).toBeInTheDocument();
     expect(screen.getByText('Sẵn sàng')).toBeInTheDocument();
