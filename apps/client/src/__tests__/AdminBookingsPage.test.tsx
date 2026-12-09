@@ -1720,5 +1720,107 @@ describe('AdminBookingsPage - Booking Management & Search', () => {
         );
       });
     });
+
+    it('renders neutral zero-net delta copy on 409 PAID_BOOKING_PRICE_MISMATCH with 0.00 difference (CWB-126)', async () => {
+      const user = userEvent.setup();
+      const futureDay = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+      const vnDateStr = formatVnDate(futureDay);
+      const paidBooking: AdminBookingItem = {
+        ...mockBookingsList[0],
+        id: 'booking-paid-zero-409',
+        bookingCode: 'CS-20261205-Z409',
+        room: { id: 'room-1', name: 'Phòng Hội Thảo A' },
+        startTime: new Date(`${vnDateStr}T09:00:00.000+07:00`).toISOString(),
+        endTime: new Date(`${vnDateStr}T11:00:00.000+07:00`).toISOString(),
+        totalAmount: '400000.00',
+        status: 'CONFIRMED',
+        paymentStatus: 'PAID',
+        paymentMethod: 'QR',
+      };
+
+      vi.mocked(adminBookingApi.getBookings).mockResolvedValue(
+        mockBookingsResponse([paidBooking], 1),
+      );
+      vi.mocked(roomApi.getRooms).mockResolvedValue({
+        success: true,
+        message: 'OK',
+        data: {
+          items: [
+            {
+              id: 'room-1',
+              name: 'Phòng Hội Thảo A',
+              capacity: 6,
+              pricePerHour: '200000.00',
+              status: 'AVAILABLE',
+              coverImage: null,
+              amenities: [],
+            },
+          ],
+          pagination: { page: 1, limit: 100, total: 1, totalPages: 1 },
+        },
+      });
+      vi.mocked(roomApi.getAvailability).mockResolvedValue({
+        success: true,
+        message: 'OK',
+        data: {
+          roomId: 'room-1',
+          date: vnDateStr,
+          timezone: 'Asia/Ho_Chi_Minh',
+          slots: create48Slots(vnDateStr),
+          maxAdvanceDays: 60,
+        },
+      });
+
+      vi.mocked(adminBookingApi.rescheduleBooking)
+        .mockRejectedValueOnce({
+          response: {
+            status: 409,
+            data: {
+              code: 'PAID_BOOKING_PRICE_MISMATCH',
+              message: 'Tổng tiền mới khác số tiền đã thanh toán',
+              details: {
+                previousTotal: '400000.00',
+                newTotal: '400000.00',
+                difference: '0.00',
+              },
+            },
+          },
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          message: 'OK',
+          data: { ...paidBooking, totalAmount: '400000.00' },
+        });
+
+      renderComponent();
+
+      await user.click(await screen.findByTestId('reschedule-booking-btn-booking-paid-zero-409'));
+      await user.click(await screen.findByTestId('time-slot-13:00'));
+      await user.click(await screen.findByTestId('time-slot-14:30'));
+      await user.type(screen.getByTestId('reschedule-reason-input'), 'Đổi lịch không đổi tổng');
+      await user.click(screen.getByTestId('reschedule-confirm-btn'));
+
+      const zeroDeltaWarning = await screen.findByTestId('reschedule-paid-delta-warning');
+      expect(zeroDeltaWarning).toHaveTextContent('Chênh lệch ròng:');
+      expect(zeroDeltaWarning).toHaveTextContent('0 đ');
+      expect(zeroDeltaWarning).not.toHaveTextContent('Cần hoàn trả cho khách tại quầy');
+      expect(zeroDeltaWarning).not.toHaveTextContent('- 0');
+      expect(screen.getByTestId('reschedule-confirm-btn')).toBeDisabled();
+
+      await user.click(screen.getByTestId('reschedule-ack-price-delta'));
+      expect(screen.getByTestId('reschedule-confirm-btn')).toBeEnabled();
+      await user.click(screen.getByTestId('reschedule-confirm-btn'));
+
+      await waitFor(() => {
+        expect(adminBookingApi.rescheduleBooking).toHaveBeenNthCalledWith(
+          2,
+          'booking-paid-zero-409',
+          expect.objectContaining({
+            acknowledgePriceDelta: true,
+          }),
+          expect.any(AbortSignal),
+        );
+      });
+    });
   });
 });

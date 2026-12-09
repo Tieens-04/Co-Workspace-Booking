@@ -137,6 +137,42 @@ describe('MaintenanceWarning', () => {
     expect(within(list).getByText('CS-20261102-BBBB')).toBeInTheDocument();
   });
 
+  it('formats booking start and end times in Asia/Ho_Chi_Minh timezone', () => {
+    const toLocaleSpy = vi.spyOn(Date.prototype, 'toLocaleString');
+    const rolloverWarning: FutureBookingWarningDetails = {
+      futureBookingCount: 2,
+      bookings: [
+        warning.bookings[0],
+        {
+          bookingCode: 'CS-20261102-ROLL',
+          startTime: '2026-11-01T18:30:00.000Z',
+          endTime: '2026-11-01T20:00:00.000Z',
+        },
+      ],
+    };
+
+    try {
+      render(
+        <MaintenanceWarning
+          warning={rolloverWarning}
+          isConfirming={false}
+          onDismiss={vi.fn()}
+          onConfirm={vi.fn()}
+        />,
+      );
+
+      expect(toLocaleSpy).toHaveBeenCalledWith(
+        'vi-VN',
+        expect.objectContaining({ timeZone: 'Asia/Ho_Chi_Minh' }),
+      );
+      const list = screen.getByTestId('admin-future-booking-list');
+      expect(list).toHaveTextContent('09:00 01/11/2026 – 11:00 01/11/2026');
+      expect(list).toHaveTextContent('01:30 02/11/2026 – 03:00 02/11/2026');
+    } finally {
+      toLocaleSpy.mockRestore();
+    }
+  });
+
   it('fires onDismiss and onConfirm from the action buttons', () => {
     const onDismiss = vi.fn();
     const onConfirm = vi.fn();

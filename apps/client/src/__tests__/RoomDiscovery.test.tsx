@@ -701,6 +701,28 @@ describe('Room Discovery - RoomsPage (/rooms)', () => {
       });
     });
 
+    it('uses unique label accessibility names without duplicate aria-label and 44px touch target for clear slot button (CWB-126)', async () => {
+      const futureSlotDate = getFutureSlotDate();
+      renderComponent(`/rooms?date=${futureSlotDate}&startTime=09:00&endTime=11:00`);
+      await screen.findByText('Focus Room Creative');
+
+      const dateInput = screen.getByLabelText('Ngày cần tìm phòng');
+      const startSelect = screen.getByLabelText('Giờ bắt đầu');
+      const endSelect = screen.getByLabelText('Giờ kết thúc');
+
+      expect(dateInput).toHaveAttribute('id', 'slot-date-filter');
+      expect(startSelect).toHaveAttribute('id', 'slot-start-time-filter');
+      expect(endSelect).toHaveAttribute('id', 'slot-end-time-filter');
+
+      expect(dateInput).not.toHaveAttribute('aria-label');
+      expect(startSelect).not.toHaveAttribute('aria-label');
+      expect(endSelect).not.toHaveAttribute('aria-label');
+
+      const clearSlotBtn = screen.getByRole('button', { name: 'Xóa khung giờ' });
+      expect(clearSlotBtn).toHaveClass('min-h-11');
+      expect(clearSlotBtn).toHaveClass('focus-visible:ring-2');
+    });
+
     it('removes active chip for search keyword q and resets search input without debounced re-injection (F1/F10 Regression)', async () => {
       renderComponent('/rooms?q=Creative');
       await screen.findByText('Focus Room Creative');
