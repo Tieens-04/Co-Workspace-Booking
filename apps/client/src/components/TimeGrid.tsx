@@ -56,6 +56,12 @@ const LEGEND_ITEMS: { state: SlotState; label: string }[] = [
   { state: 'past', label: 'Đã qua giờ' },
 ];
 
+const isPastHorizon = (
+  slotStartMs: number,
+  refMs: number,
+  maxAdvanceDays?: number | null,
+): boolean => Boolean(maxAdvanceDays) && slotStartMs > refMs + maxAdvanceDays! * DAY_MS;
+
 export const TimeGrid: React.FC<TimeGridProps> = ({
   slots: allSlots,
   selectedStartTime,
@@ -144,27 +150,38 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
       const s1 = slots[i];
       const s2 = slots[i + 1];
       const s1StartMs = new Date(s1.startTime).getTime();
-      const isS1Valid = s1.status === 'AVAILABLE' && !isBeforeLeadTime(s1StartMs, currentMs);
+      // Start-based horizon: s1 must be within maxAdvanceDays, while s2 may extend past it.
+      const isS1Valid =
+        s1.status === 'AVAILABLE' &&
+        !isBeforeLeadTime(s1StartMs, currentMs) &&
+        !isPastHorizon(s1StartMs, currentMs, maxAdvanceDays);
       const isS2Valid = s2.status === 'AVAILABLE';
       if (isS1Valid && isS2Valid) {
         return true;
       }
     }
     return false;
-  }, [slots, currentMs, minLeadTimeMs]);
+  }, [slots, currentMs, minLeadTimeMs, maxAdvanceDays]);
 
   // Display-only counts for the summary line; selection rules stay in handleSlotClick.
   const slotCounts = useMemo(() => {
     let open = 0;
     let booked = 0;
     let closed = 0;
+    let beyondHorizon = 0;
     for (const slot of slots) {
       if (slot.status === 'CLOSED') closed += 1;
       else if (slot.status === 'BOOKED') booked += 1;
-      else if (!isBeforeLeadTime(new Date(slot.startTime).getTime(), currentMs)) open += 1;
+      else {
+        const slotStartMs = new Date(slot.startTime).getTime();
+        if (!isBeforeLeadTime(slotStartMs, currentMs)) {
+          if (isPastHorizon(slotStartMs, currentMs, maxAdvanceDays)) beyondHorizon += 1;
+          else open += 1;
+        }
+      }
     }
-    return { open, booked, closed };
-  }, [slots, currentMs, minLeadTimeMs]);
+    return { open, booked, closed, beyondHorizon };
+  }, [slots, currentMs, minLeadTimeMs, maxAdvanceDays]);
 
   const handleSlotClick = (slot: RoomAvailabilitySlot) => {
     if (disabled) return;
@@ -196,8 +213,8 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
 
     // If not currently selecting an end slot (or starting fresh)
     if (!selectingStartTime || !selectingStartMs) {
-      if (maxAdvanceDays && slotStartMs > clickMs + maxAdvanceDays * DAY_MS) {
-        setGridError(bookingHorizonMessage(maxAdvanceDays));
+      if (isPastHorizon(slotStartMs, clickMs, maxAdvanceDays)) {
+        setGridError(bookingHorizonMessage(maxAdvanceDays!));
         return;
       }
       onSelectStart(slot.startTime);
@@ -327,7 +344,9 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
 
       {slots.length > 0 && !hasValidOneHourRange && (
         <Notice tone="warning" role="status" data-testid="time-grid-no-valid-range">
-          Ngày này hiện không còn khoảng giờ trống tối thiểu 1 giờ. Vui lòng chọn ngày khác.
+          {Boolean(maxAdvanceDays) && slotCounts.open === 0 && slotCounts.beyondHorizon > 0
+            ? `${bookingHorizonMessage(maxAdvanceDays!)}. Vui lòng chọn ngày khác.`
+            : 'Ngày này hiện không còn khoảng giờ trống tối thiểu 1 giờ. Vui lòng chọn ngày khác.'}
         </Notice>
       )}
 
@@ -369,9 +388,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
           const isPast = isBeforeLeadTime(slotStartMs, currentMs);
           // A slot past the horizon cannot start a booking, but may still end one started earlier.
           const isBeyondHorizon =
-            Boolean(maxAdvanceDays) &&
-            !selectingStartMs &&
-            slotStartMs > currentMs + maxAdvanceDays! * DAY_MS;
+            !selectingStartMs && isPastHorizon(slotStartMs, currentMs, maxAdvanceDays);
 
           // Selecting start slot
           const isSelecting = selectingStartMs === slotStartMs;

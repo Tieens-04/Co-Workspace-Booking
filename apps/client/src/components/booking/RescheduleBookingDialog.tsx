@@ -24,12 +24,14 @@ import { formatVietnamDateTime } from './formatBookingTime';
 import { formatCurrency } from '../../utils/format';
 import {
   getVietnamTodayString,
+  getBookingHorizonEnd,
   formatVnDate,
   formatVnTime,
   MIN_DURATION_MINUTES,
   MAX_DURATION_MINUTES,
   MIN_LEAD_TIME_MS,
   calculateEstimatedTotal,
+  formatCentsToDecimal,
   parsePriceToCents,
 } from '../../utils/bookingTime';
 import { Button } from '@/components/ui/button';
@@ -83,6 +85,15 @@ interface ServerPriceMismatchDetails {
   previousTotal: string;
   newTotal: string;
   difference: string;
+}
+
+function parseSignedPriceToCents(priceStr: string): number | null {
+  const trimmed = priceStr.trim();
+  const isNegative = trimmed.startsWith('-');
+  const unsigned = isNegative || trimmed.startsWith('+') ? trimmed.slice(1).trim() : trimmed;
+  const cents = parsePriceToCents(unsigned);
+  if (cents === null) return null;
+  return isNegative ? -cents : cents;
 }
 
 async function fetchAllListedRooms(signal: AbortSignal): Promise<RoomListItem[]> {
@@ -318,6 +329,15 @@ export const RescheduleBookingDialog: React.FC<RescheduleBookingDialogProps> = (
     isOpen && Boolean(selectedRoomId) && !roomsPendingForUnavailable,
   );
 
+  const nowDate = new Date();
+  const todayVn = getVietnamTodayString(nowDate);
+  const horizonMaxDate = availability.maxAdvanceDays
+    ? formatVnDate(getBookingHorizonEnd(availability.maxAdvanceDays, nowDate))
+    : undefined;
+  const horizonHint = availability.maxAdvanceDays
+    ? `Có thể đặt trước tối đa ${availability.maxAdvanceDays} ngày (đến ${horizonMaxDate!.split('-').reverse().join('/')}).`
+    : null;
+
   // Adjust slots: slots belonging to the current booking are made available only on the same room
   // so that the customer/admin can shift their own time without self-conflict, unless an active
   // Closure covers that slot (`slot.reason !== undefined`), revealing the underlying CLOSED slot.
@@ -366,11 +386,10 @@ export const RescheduleBookingDialog: React.FC<RescheduleBookingDialogProps> = (
   const priceCalculation = useMemo(() => {
     if (!activeBooking) {
       return {
-        hourlyRate: 0,
         newDurationMinutes: 0,
         newDurationHours: 0,
-        newEstimatedTotal: 0,
-        difference: 0,
+        newEstimatedTotal: '0.00',
+        differenceCents: 0,
         isValidRange: false,
       };
     }
@@ -382,27 +401,29 @@ export const RescheduleBookingDialog: React.FC<RescheduleBookingDialogProps> = (
         : fetchedPriceByRoom[selectedRoomId];
     let hourlyRateStr = listedRateStr;
 
-    if (!hourlyRateStr && selectedRoomId === activeBooking.room.id) {
+    const oldTotalCents = parsePriceToCents(String(activeBooking.totalAmount)) ?? 0;
+
+    if (!hourlyRateStr && selectedRoomId === activeBooking.room.id && oldTotalCents > 0) {
       const oldStart = new Date(activeBooking.startTime).getTime();
       const oldEnd = new Date(activeBooking.endTime).getTime();
-      const oldDurationHours = (oldEnd - oldStart) / (60 * 60 * 1000);
-      if (oldDurationHours > 0) {
-        const derived = Number(activeBooking.totalAmount) / oldDurationHours;
-        if (Number.isFinite(derived) && derived > 0) {
-          hourlyRateStr = derived.toFixed(2);
+      const oldDurationMinutes = Math.round((oldEnd - oldStart) / (60 * 1000));
+      if (oldDurationMinutes > 0) {
+        // ROUND_HALF_UP for (oldTotalCents * 60) / oldDurationMinutes without float division.
+        const derivedRateCents = Math.floor(
+          (oldTotalCents * 120 + oldDurationMinutes) / (oldDurationMinutes * 2),
+        );
+        if (Number.isSafeInteger(derivedRateCents) && derivedRateCents > 0) {
+          hourlyRateStr = formatCentsToDecimal(derivedRateCents);
         }
       }
     }
 
-    const hourlyRate = hourlyRateStr ? Number(hourlyRateStr) : 0;
-
     if (!selectedStartIso || !selectedEndIso) {
       return {
-        hourlyRate,
         newDurationMinutes: 0,
         newDurationHours: 0,
-        newEstimatedTotal: 0,
-        difference: 0,
+        newEstimatedTotal: '0.00',
+        differenceCents: 0,
         isValidRange: false,
       };
     }
@@ -417,20 +438,13 @@ export const RescheduleBookingDialog: React.FC<RescheduleBookingDialogProps> = (
     const estimatedStr = hourlyRateStr
       ? calculateEstimatedTotal(hourlyRateStr, newDurationMinutes)
       : null;
-    const newEstimatedCents = estimatedStr
-      ? parsePriceToCents(estimatedStr)
-      : Math.round(hourlyRate * newDurationHours * 100);
-    const oldTotalCents =
-      parsePriceToCents(String(activeBooking.totalAmount)) ??
-      Math.round(Number(activeBooking.totalAmount) * 100);
-    const resolvedNewCents = newEstimatedCents ?? 0;
+    const newEstimatedCents = estimatedStr !== null ? (parsePriceToCents(estimatedStr) ?? 0) : 0;
 
     return {
-      hourlyRate,
       newDurationMinutes,
       newDurationHours,
-      newEstimatedTotal: resolvedNewCents / 100,
-      difference: (resolvedNewCents - oldTotalCents) / 100,
+      newEstimatedTotal: estimatedStr ?? '0.00',
+      differenceCents: newEstimatedCents - oldTotalCents,
       isValidRange,
     };
   }, [
@@ -442,14 +456,15 @@ export const RescheduleBookingDialog: React.FC<RescheduleBookingDialogProps> = (
     selectedEndIso,
   ]);
 
-  const effectiveDifference = serverPriceMismatch
-    ? Number(serverPriceMismatch.difference)
-    : priceCalculation.difference;
+  const effectiveDifferenceCents = serverPriceMismatch
+    ? (parseSignedPriceToCents(serverPriceMismatch.difference) ?? 0)
+    : priceCalculation.differenceCents;
+  const absEffectiveDifference = formatCentsToDecimal(Math.abs(effectiveDifferenceCents));
   const requiresPaidDeltaConfirmation =
     isAdminMode &&
     Boolean(selectedStartIso && selectedEndIso) &&
     (serverPriceMismatch !== null ||
-      (activeBooking?.paymentStatus === 'PAID' && effectiveDifference !== 0));
+      (activeBooking?.paymentStatus === 'PAID' && effectiveDifferenceCents !== 0));
 
   if (!activeBooking) return null;
 
@@ -827,7 +842,9 @@ export const RescheduleBookingDialog: React.FC<RescheduleBookingDialogProps> = (
                 id="reschedule-date"
                 type="date"
                 value={viewDate}
-                min={getVietnamTodayString()}
+                min={todayVn}
+                max={horizonMaxDate}
+                aria-describedby={horizonHint ? 'reschedule-date-hint' : undefined}
                 onChange={(e) => {
                   setViewDate(e.target.value);
                   setSelectedStartIso(null);
@@ -860,6 +877,11 @@ export const RescheduleBookingDialog: React.FC<RescheduleBookingDialogProps> = (
                 Tải lại
               </Button>
             </div>
+            {horizonHint && (
+              <p id="reschedule-date-hint" className="text-[0.8125rem] text-muted-foreground">
+                {horizonHint}
+              </p>
+            )}
           </div>
 
           {/* TimeGrid */}
@@ -937,15 +959,15 @@ export const RescheduleBookingDialog: React.FC<RescheduleBookingDialogProps> = (
                 <div>
                   <span className="text-muted-foreground">Chênh lệch:</span>
                   <p className="font-medium text-foreground tabular-nums">
-                    {effectiveDifference === 0 ? (
+                    {effectiveDifferenceCents === 0 ? (
                       'Không đổi (0đ)'
-                    ) : effectiveDifference > 0 ? (
+                    ) : effectiveDifferenceCents > 0 ? (
                       <span className="font-semibold text-status-warning">
-                        + {formatCurrency(effectiveDifference)}
+                        + {formatCurrency(absEffectiveDifference)}
                       </span>
                     ) : (
                       <span className="font-semibold text-status-success">
-                        - {formatCurrency(Math.abs(effectiveDifference))}
+                        - {formatCurrency(absEffectiveDifference)}
                       </span>
                     )}
                   </p>
@@ -965,15 +987,20 @@ export const RescheduleBookingDialog: React.FC<RescheduleBookingDialogProps> = (
                     )}
                   </strong>
                   ).{' '}
-                  {effectiveDifference > 0 ? (
+                  {effectiveDifferenceCents > 0 ? (
                     <>
                       Cần thu thêm tại quầy:{' '}
-                      <strong>+ {formatCurrency(effectiveDifference)}</strong>.
+                      <strong>+ {formatCurrency(absEffectiveDifference)}</strong>.
+                    </>
+                  ) : effectiveDifferenceCents < 0 ? (
+                    <>
+                      Cần hoàn trả cho khách tại quầy:{' '}
+                      <strong>- {formatCurrency(absEffectiveDifference)}</strong>.
                     </>
                   ) : (
                     <>
-                      Cần hoàn trả cho khách tại quầy:{' '}
-                      <strong>- {formatCurrency(Math.abs(effectiveDifference))}</strong>.
+                      Chênh lệch ròng: <strong>{formatCurrency(absEffectiveDifference)}</strong> (có
+                      buổi thay đổi giá).
                     </>
                   )}
                 </p>

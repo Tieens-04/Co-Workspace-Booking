@@ -124,13 +124,13 @@ export function RoomFilters({
 
       {/* Date & Time Slot Availability Filter */}
       <div className="grid gap-2">
-        <div className="flex items-baseline justify-between gap-2">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-sm font-medium">Khung giờ cần tìm (Tùy chọn)</span>
           {(date || startTime || endTime) && onClearSlot && (
             <button
               type="button"
               onClick={onClearSlot}
-              className="text-xs text-muted-foreground transition-colors hover:text-foreground"
+              className="-my-2 -mr-2 inline-flex min-h-11 items-center rounded-sm px-2 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               Xóa khung giờ
             </button>
@@ -139,7 +139,7 @@ export function RoomFilters({
         <div className="grid gap-2">
           <div>
             <label htmlFor="slot-date-filter" className="sr-only">
-              Ngày cần đặt
+              Ngày cần tìm phòng
             </label>
             <Input
               id="slot-date-filter"
@@ -148,7 +148,6 @@ export function RoomFilters({
               max={formatVnDate(getBookingHorizonEnd(maxAdvanceDays))}
               value={date ?? ''}
               onChange={(e) => onDateChange?.(e.target.value)}
-              aria-label="Ngày cần tìm phòng"
               aria-invalid={errors.slot ? true : undefined}
               aria-describedby={errors.slot ? 'slot-error' : undefined}
             />
@@ -162,7 +161,6 @@ export function RoomFilters({
                 id="slot-start-time-filter"
                 value={startTime ?? ''}
                 onChange={(e) => onStartTimeChange?.(e.target.value)}
-                aria-label="Giờ bắt đầu"
                 aria-invalid={errors.slot ? true : undefined}
                 aria-describedby={errors.slot ? 'slot-error' : undefined}
               >
@@ -185,7 +183,6 @@ export function RoomFilters({
                 id="slot-end-time-filter"
                 value={endTime ?? ''}
                 onChange={(e) => onEndTimeChange?.(e.target.value)}
-                aria-label="Giờ kết thúc"
                 aria-invalid={errors.slot ? true : undefined}
                 aria-describedby={errors.slot ? 'slot-error' : undefined}
               >

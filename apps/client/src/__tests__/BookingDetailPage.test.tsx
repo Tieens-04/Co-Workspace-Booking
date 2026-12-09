@@ -6,9 +6,10 @@ import { AxiosError, AxiosHeaders } from 'axios';
 import { BookingDetailPage } from '../pages/BookingDetailPage';
 import { AuthProvider } from '../context/AuthContext';
 import { bookingApi } from '../services/booking.api';
+import { roomApi } from '../services/room.api';
 import { BookingResult, GetBookingDetailResponse } from '../types/booking';
 import { TOKEN_STORAGE_KEY } from '../utils/token';
-import { formatVnDate } from '../utils/bookingTime';
+import { formatVnDate, getBookingHorizonEnd } from '../utils/bookingTime';
 import { createMockJwt } from './test-utils';
 
 vi.mock('../services/booking.api', () => ({
@@ -1335,6 +1336,98 @@ describe('BookingDetailPage', () => {
       await user.click(screen.getByTestId('time-slot-10:30'));
       expect(await screen.findByTestId('reschedule-preview-box')).toBeInTheDocument();
       expect(screen.getByTestId('reschedule-confirm-btn')).toBeEnabled();
+    });
+
+    it('sets max={horizonMaxDate} and horizon hint on #reschedule-date (CWB-126)', async () => {
+      const futureDay = formatVnDate(new Date(Date.now() + 2 * 24 * 3600 * 1000));
+      vi.mocked(bookingApi.getBookingById).mockResolvedValue(
+        mockDetailResponse({
+          ...mockDetailData,
+          startTime: new Date(`${futureDay}T14:00:00.000+07:00`).toISOString(),
+          endTime: new Date(`${futureDay}T15:00:00.000+07:00`).toISOString(),
+        }),
+      );
+
+      renderComponent();
+
+      const user = userEvent.setup();
+      await user.click(await screen.findByTestId('reschedule-booking-init-btn'));
+
+      const dateInput = await screen.findByTestId('reschedule-date-input');
+      const expectedMaxDate = formatVnDate(getBookingHorizonEnd(30));
+      const expectedHintDate = expectedMaxDate.split('-').reverse().join('/');
+
+      await waitFor(() => {
+        expect(dateInput).toHaveAttribute('max', expectedMaxDate);
+      });
+      expect(dateInput).toHaveAttribute('aria-describedby', 'reschedule-date-hint');
+      expect(
+        screen.getByText(`Có thể đặt trước tối đa 30 ngày (đến ${expectedHintDate}).`),
+      ).toBeInTheDocument();
+    });
+
+    it('calculates reschedule total and difference with exact integer cents for listed and fallback rates (CWB-126)', async () => {
+      const futureDay = formatVnDate(new Date(Date.now() + 2 * 24 * 3600 * 1000));
+      vi.mocked(bookingApi.getBookingById).mockResolvedValue(
+        mockDetailResponse({
+          ...mockDetailData,
+          startTime: new Date(`${futureDay}T14:00:00.000+07:00`).toISOString(),
+          endTime: new Date(`${futureDay}T15:00:00.000+07:00`).toISOString(),
+          totalAmount: '100.01',
+        }),
+      );
+      vi.mocked(roomApi.getRooms).mockResolvedValueOnce({
+        success: true,
+        message: 'OK',
+        data: {
+          items: [
+            {
+              id: mockDetailData.room.id,
+              name: mockDetailData.room.name,
+              capacity: 8,
+              pricePerHour: '100.01',
+              status: 'AVAILABLE',
+              coverImage: null,
+              amenities: [],
+            },
+          ],
+          pagination: { page: 1, limit: 100, total: 1, totalPages: 1 },
+        },
+      });
+
+      const user = userEvent.setup();
+      const firstRender = renderComponent();
+      await user.click(await screen.findByTestId('reschedule-booking-init-btn'));
+
+      // 08:00..09:30 = 1.5h = 3 slots * 100.01 -> 150.02; diff = +50.01
+      await user.click(await screen.findByTestId('time-slot-08:00'));
+      await user.click(screen.getByTestId('time-slot-09:00'));
+
+      const previewBox = await screen.findByTestId('reschedule-preview-box');
+      expect(previewBox).toHaveTextContent('150,02 đ');
+      expect(previewBox).toHaveTextContent('+ 50,01 đ');
+
+      firstRender.unmount();
+
+      // Fallback derived rate from 2h booking total "100.05": float (100.05/2).toFixed(2) gives "50.02",
+      // whereas integer ROUND_HALF_UP yields "50.03"/h; rescheduling to 1h yields "50.03" and diff "-50.02".
+      vi.mocked(bookingApi.getBookingById).mockResolvedValue(
+        mockDetailResponse({
+          ...mockDetailData,
+          startTime: new Date(`${futureDay}T14:00:00.000+07:00`).toISOString(),
+          endTime: new Date(`${futureDay}T16:00:00.000+07:00`).toISOString(),
+          totalAmount: '100.05',
+        }),
+      );
+
+      renderComponent();
+      await user.click(await screen.findByTestId('reschedule-booking-init-btn'));
+      await user.click(await screen.findByTestId('time-slot-08:00'));
+      await user.click(screen.getByTestId('time-slot-08:30'));
+
+      const fallbackPreviewBox = await screen.findByTestId('reschedule-preview-box');
+      expect(fallbackPreviewBox).toHaveTextContent('50,03 đ');
+      expect(fallbackPreviewBox).toHaveTextContent('- 50,02 đ');
     });
   });
 

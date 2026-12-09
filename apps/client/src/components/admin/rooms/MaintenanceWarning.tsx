@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import type { FutureBookingWarningDetails } from '../../../types/admin-room';
 import type { RoomStatus } from '../../../types/room';
+import { formatVietnamDateTime } from '../../booking/formatBookingTime';
 
 interface MaintenanceWarningProps {
   warning: FutureBookingWarningDetails;
@@ -81,8 +82,8 @@ export function MaintenanceWarning({
             >
               <strong className="font-semibold">{booking.bookingCode}</strong>
               <span className="text-muted-foreground">
-                {new Date(booking.startTime).toLocaleString('vi-VN')} –{' '}
-                {new Date(booking.endTime).toLocaleString('vi-VN')}
+                {formatVietnamDateTime(booking.startTime)} –{' '}
+                {formatVietnamDateTime(booking.endTime)}
               </span>
             </li>
           ))}

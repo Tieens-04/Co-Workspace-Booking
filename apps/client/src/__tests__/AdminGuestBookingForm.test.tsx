@@ -892,4 +892,133 @@ describe('AdminGuestBookingForm Component Tests', () => {
     await user.click(screen.getByTestId('clear-selected-customer-btn'));
     expect(screen.queryByTestId('guest-booking-error-general')).not.toBeInTheDocument();
   });
+
+  it('clears hasBookingConflict and syncs viewDate when manually editing startTime after 409 BOOKING_CONFLICT (CWB-126)', async () => {
+    const day1 = formatVnDate(new Date(Date.now() + 2 * 24 * 60 * 60 * 1000));
+    const day2 = formatVnDate(new Date(Date.now() + 3 * 24 * 60 * 60 * 1000));
+
+    vi.mocked(adminBookingApi.createGuestBooking).mockRejectedValueOnce({
+      response: {
+        status: 409,
+        data: {
+          code: 'BOOKING_CONFLICT',
+          message: 'Khung giờ này đã có người đặt, vui lòng chọn khung giờ khác.',
+        },
+      },
+    });
+
+    const user = userEvent.setup();
+    renderComponent();
+
+    await waitFor(() => expect(screen.getByTestId('guest-room-select')).toBeInTheDocument());
+    await user.type(screen.getByTestId('guest-name-input'), 'Khách C');
+    await user.type(screen.getByTestId('guest-phone-input'), '0988776655');
+    await user.selectOptions(screen.getByTestId('guest-room-select'), 'room-uuid-1');
+
+    fireEvent.change(await screen.findByTestId('guest-start-time-input'), {
+      target: { value: `${day1}T09:00` },
+    });
+    fireEvent.change(screen.getByTestId('guest-end-time-input'), {
+      target: { value: `${day1}T11:00` },
+    });
+
+    await waitFor(() => expect(screen.getByTestId('guest-submit-btn')).not.toBeDisabled());
+    await user.click(screen.getByTestId('guest-submit-btn'));
+
+    expect(await screen.findByTestId('guest-booking-error-general')).toBeInTheDocument();
+    expect(screen.queryByTestId('guest-booking-price-preview')).not.toBeInTheDocument();
+
+    // Manually edit ONLY startTime first -> independently clears conflict + general error and restores preview
+    fireEvent.change(screen.getByTestId('guest-start-time-input'), {
+      target: { value: `${day1}T09:30` },
+    });
+
+    expect(screen.queryByTestId('guest-booking-error-general')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId('guest-booking-price-preview')).toBeInTheDocument();
+    });
+
+    // Then move startTime & endTime to day2 -> syncs viewDate and refetches availability
+    fireEvent.change(screen.getByTestId('guest-start-time-input'), {
+      target: { value: `${day2}T09:00` },
+    });
+    fireEvent.change(screen.getByTestId('guest-end-time-input'), {
+      target: { value: `${day2}T11:00` },
+    });
+
+    expect(screen.getByTestId('guest-view-date-input')).toHaveValue(day2);
+    await waitFor(() => {
+      expect(screen.getByTestId('guest-booking-price-preview')).toBeInTheDocument();
+      expect(roomApi.getAvailability).toHaveBeenCalledWith(
+        'room-uuid-1',
+        day2,
+        expect.any(AbortSignal),
+      );
+    });
+  });
+
+  it('clears hasBookingConflict on manual endTime edit and syncs viewDate only when startTime is empty and date is valid (CWB-126)', async () => {
+    const day1 = formatVnDate(new Date(Date.now() + 2 * 24 * 60 * 60 * 1000));
+    const day2 = formatVnDate(new Date(Date.now() + 3 * 24 * 60 * 60 * 1000));
+    const todayVn = getVietnamTodayString();
+
+    vi.mocked(adminBookingApi.createGuestBooking).mockRejectedValueOnce({
+      response: {
+        status: 409,
+        data: {
+          code: 'BOOKING_CONFLICT',
+          message: 'Khung giờ này đã có người đặt, vui lòng chọn khung giờ khác.',
+        },
+      },
+    });
+
+    const user = userEvent.setup();
+    renderComponent();
+
+    await waitFor(() => expect(screen.getByTestId('guest-room-select')).toBeInTheDocument());
+    await user.type(screen.getByTestId('guest-name-input'), 'Khách D');
+    await user.type(screen.getByTestId('guest-phone-input'), '0988776655');
+    await user.selectOptions(screen.getByTestId('guest-room-select'), 'room-uuid-1');
+
+    // Empty startTime + invalid calendar date in endTime must not corrupt viewDate
+    fireEvent.change(await screen.findByTestId('guest-end-time-input'), {
+      target: { value: '2027-02-31T10:00' },
+    });
+    expect(screen.getByTestId('guest-view-date-input')).toHaveValue(todayVn);
+
+    // Empty startTime + valid calendar date in endTime syncs viewDate
+    fireEvent.change(screen.getByTestId('guest-end-time-input'), {
+      target: { value: `${day2}T11:00` },
+    });
+    expect(screen.getByTestId('guest-view-date-input')).toHaveValue(day2);
+
+    // Trigger 409 conflict on day1 then edit only endTime -> clears conflict & restores preview
+    fireEvent.change(screen.getByTestId('guest-start-time-input'), {
+      target: { value: `${day1}T09:00` },
+    });
+    fireEvent.change(screen.getByTestId('guest-end-time-input'), {
+      target: { value: `${day1}T11:00` },
+    });
+
+    await waitFor(() => expect(screen.getByTestId('guest-submit-btn')).not.toBeDisabled());
+    await user.click(screen.getByTestId('guest-submit-btn'));
+
+    expect(await screen.findByTestId('guest-booking-error-general')).toBeInTheDocument();
+    expect(screen.queryByTestId('guest-booking-price-preview')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByTestId('guest-end-time-input'), {
+      target: { value: `${day1}T12:00` },
+    });
+
+    expect(screen.queryByTestId('guest-booking-error-general')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId('guest-booking-price-preview')).toBeInTheDocument();
+    });
+
+    // Editing endTime to day2 when startTime is already populated on day1 must preserve viewDate = day1
+    fireEvent.change(screen.getByTestId('guest-end-time-input'), {
+      target: { value: `${day2}T12:00` },
+    });
+    expect(screen.getByTestId('guest-view-date-input')).toHaveValue(day1);
+  });
 });

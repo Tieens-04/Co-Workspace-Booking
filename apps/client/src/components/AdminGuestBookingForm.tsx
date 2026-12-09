@@ -44,6 +44,7 @@ import {
   formatVnDateTimeLocal,
   parseVnDateTimeLocalToUtc,
   formatVnDate,
+  isValidVnCalendarDate,
   calculateEstimatedTotal,
   validateBookingSelection,
   checkRangeAvailability,
@@ -482,6 +483,36 @@ export const AdminGuestBookingForm: React.FC<AdminGuestBookingFormProps> = ({
     resetSeriesPreview();
     setErrors({});
     setHasBookingConflict(false);
+  };
+
+  const handleStartTimeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = e.target.value;
+    setStartTime(val);
+    setSelectingStartTime(null);
+    resetSeriesPreview();
+    setHasBookingConflict(false);
+    setErrors((prev) =>
+      prev.startTime || prev.general ? { ...prev, startTime: undefined, general: undefined } : prev,
+    );
+    const datePart = val.split('T')[0];
+    if (isValidVnCalendarDate(datePart) && datePart !== viewDate) {
+      setViewDate(datePart);
+    }
+  };
+
+  const handleEndTimeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = e.target.value;
+    setEndTime(val);
+    setSelectingStartTime(null);
+    resetSeriesPreview();
+    setHasBookingConflict(false);
+    setErrors((prev) =>
+      prev.endTime || prev.general ? { ...prev, endTime: undefined, general: undefined } : prev,
+    );
+    const datePart = val.split('T')[0];
+    if (!startTime && isValidVnCalendarDate(datePart) && datePart !== viewDate) {
+      setViewDate(datePart);
+    }
   };
 
   // Preview estimation
@@ -1444,13 +1475,7 @@ export const AdminGuestBookingForm: React.FC<AdminGuestBookingFormProps> = ({
                         step={1800}
                         className="tabular-nums"
                         value={startTime}
-                        onChange={(e) => {
-                          setStartTime(e.target.value);
-                          setSelectingStartTime(null);
-                          resetSeriesPreview();
-                          if (errors.startTime)
-                            setErrors((prev) => ({ ...prev, startTime: undefined }));
-                        }}
+                        onChange={handleStartTimeChange}
                         disabled={isSubmitting}
                         data-testid="guest-start-time-input"
                       />
@@ -1472,13 +1497,7 @@ export const AdminGuestBookingForm: React.FC<AdminGuestBookingFormProps> = ({
                         max={`${startTime.split('T')[0] || viewDate}T22:00`}
                         className="tabular-nums"
                         value={endTime}
-                        onChange={(e) => {
-                          setEndTime(e.target.value);
-                          setSelectingStartTime(null);
-                          resetSeriesPreview();
-                          if (errors.endTime)
-                            setErrors((prev) => ({ ...prev, endTime: undefined }));
-                        }}
+                        onChange={handleEndTimeChange}
                         disabled={isSubmitting}
                         data-testid="guest-end-time-input"
                       />

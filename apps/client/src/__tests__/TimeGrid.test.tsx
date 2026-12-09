@@ -553,6 +553,86 @@ describe('TimeGrid component', () => {
         new Date('2026-10-25T11:30:00.000+07:00').toISOString(),
       );
     });
+
+    it('counts 0 open slots and displays horizon banner when all slots exceed maxAdvanceDays', () => {
+      const beforeOpeningNow = new Date('2026-10-24T06:30:00.000+07:00');
+      render(<TimeGrid {...defaultProps} now={beforeOpeningNow} maxAdvanceDays={1} />);
+
+      expect(screen.getByTestId('time-grid-summary')).toHaveTextContent(
+        '0 khung 30 phút còn đặt được',
+      );
+      expect(screen.getByTestId('time-grid-no-valid-range')).toHaveTextContent(
+        'Chỉ được đặt phòng trước tối đa 1 ngày. Vui lòng chọn ngày khác.',
+      );
+    });
+
+    it('counts only in-horizon open slots and respects start-based horizon in hasValidOneHourRange', () => {
+      const { rerender } = render(
+        <TimeGrid {...defaultProps} now={horizonNow} maxAdvanceDays={1} />,
+      );
+
+      // Operating slots 07:00..10:00 (7 slots) start at or before 2026-10-25 10:00 VN
+      expect(screen.getByTestId('time-grid-summary')).toHaveTextContent(
+        '7 khung 30 phút còn đặt được',
+      );
+      expect(screen.queryByTestId('time-grid-no-valid-range')).not.toBeInTheDocument();
+
+      // 07:00..09:30 (indices 14..19) BOOKED; 10:00 (<= horizon) + 10:30 (> horizon) AVAILABLE -> valid 1h range
+      const boundarySlots = createMockDaySlots('2026-10-25');
+      for (let i = 14; i <= 19; i++) {
+        boundarySlots[i].status = 'BOOKED';
+      }
+      rerender(
+        <TimeGrid {...defaultProps} slots={boundarySlots} now={horizonNow} maxAdvanceDays={1} />,
+      );
+
+      expect(screen.getByTestId('time-grid-summary')).toHaveTextContent(
+        '1 khung 30 phút còn đặt được',
+      );
+      expect(screen.queryByTestId('time-grid-no-valid-range')).not.toBeInTheDocument();
+
+      // Isolated in-horizon slot (10:00 AVAILABLE, 10:30 BOOKED, 11:00+ beyond horizon) -> 1 open slot,
+      // not enough for 1h contiguous range -> shows 1h gap warning (NOT horizon banner)
+      const isolatedOpenSlots = createMockDaySlots('2026-10-25');
+      for (let i = 14; i <= 19; i++) {
+        isolatedOpenSlots[i].status = 'BOOKED';
+      }
+      isolatedOpenSlots[21].status = 'BOOKED';
+      rerender(
+        <TimeGrid
+          {...defaultProps}
+          slots={isolatedOpenSlots}
+          now={horizonNow}
+          maxAdvanceDays={1}
+        />,
+      );
+
+      expect(screen.getByTestId('time-grid-summary')).toHaveTextContent(
+        '1 khung 30 phút còn đặt được',
+      );
+      expect(screen.getByTestId('time-grid-no-valid-range')).toHaveTextContent(
+        'Ngày này hiện không còn khoảng giờ trống tối thiểu 1 giờ. Vui lòng chọn ngày khác.',
+      );
+      expect(screen.getByTestId('time-grid-no-valid-range')).not.toHaveTextContent(
+        'Chỉ được đặt phòng trước tối đa 1 ngày',
+      );
+
+      // Also mark 10:00 (index 20) BOOKED -> remaining AVAILABLE slots (10:30..21:30) all exceed horizon
+      const exhaustedSlots = createMockDaySlots('2026-10-25');
+      for (let i = 14; i <= 20; i++) {
+        exhaustedSlots[i].status = 'BOOKED';
+      }
+      rerender(
+        <TimeGrid {...defaultProps} slots={exhaustedSlots} now={horizonNow} maxAdvanceDays={1} />,
+      );
+
+      expect(screen.getByTestId('time-grid-summary')).toHaveTextContent(
+        '0 khung 30 phút còn đặt được',
+      );
+      expect(screen.getByTestId('time-grid-no-valid-range')).toHaveTextContent(
+        'Chỉ được đặt phòng trước tối đa 1 ngày. Vui lòng chọn ngày khác.',
+      );
+    });
   });
 
   describe('CWB-86: Closed / holiday slots', () => {
