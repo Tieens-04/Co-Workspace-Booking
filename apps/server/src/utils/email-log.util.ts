@@ -23,7 +23,10 @@ export function logEmailFailure(
     | 'reschedule'
     | 'room unavailable'
     | 'verification'
-    | 'receipt',
+    | 'receipt'
+    | 'series confirmation'
+    | 'series reschedule'
+    | 'series cancellation',
   /** Non-sensitive reference (booking code or user id); never an email address or token. */
   bookingCode: string,
   error: unknown,

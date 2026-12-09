@@ -2,6 +2,14 @@ import { z } from 'zod';
 import { BookingStatus, PaymentMethod, PaymentStatus } from '@prisma/client';
 import { positiveIntSchema, MYSQL_INT_MAX, isValidCalendarDate } from './room.validator.js';
 import { guestPhoneSchema } from './phone.validator.js';
+import {
+  conflictModeSchema,
+  dayOffsetSchema,
+  intervalWeeksSchema,
+  occurrencesSchema,
+  previewBookingSeriesSchema,
+  timeOfDaySchema,
+} from './booking.validator.js';
 
 const noteSchema = z
   .union([z.string().trim().max(500, 'Ghi chú không được vượt quá 500 ký tự'), z.null()])
@@ -329,3 +337,97 @@ export const adminRescheduleBookingBodySchema = z
   .strict();
 
 export type AdminRescheduleBookingBodyInput = z.infer<typeof adminRescheduleBookingBodySchema>;
+
+export const previewAdminBookingSeriesSchema = previewBookingSeriesSchema;
+export type PreviewAdminBookingSeriesInput = z.infer<typeof previewAdminBookingSeriesSchema>;
+
+export const createAdminCustomerBookingSeriesSchema = z
+  .object({
+    customerId: z.string().uuid('ID khách hàng không đúng định dạng UUID'),
+    roomId: z.string().uuid('ID phòng không đúng định dạng UUID'),
+    startTime: z.string().datetime({
+      offset: true,
+      message: 'Thời gian bắt đầu không đúng định dạng ISO 8601',
+    }),
+    endTime: z.string().datetime({
+      offset: true,
+      message: 'Thời gian kết thúc không đúng định dạng ISO 8601',
+    }),
+    intervalWeeks: intervalWeeksSchema,
+    occurrences: occurrencesSchema,
+    conflictMode: conflictModeSchema,
+    note: noteSchema.default(null),
+  })
+  .strict();
+
+export type CreateAdminCustomerBookingSeriesInput = z.infer<
+  typeof createAdminCustomerBookingSeriesSchema
+>;
+
+export const createAdminGuestBookingSeriesSchema = z
+  .object({
+    roomId: z.string().uuid('ID phòng không đúng định dạng UUID'),
+    startTime: z.string().datetime({
+      offset: true,
+      message: 'Thời gian bắt đầu không đúng định dạng ISO 8601',
+    }),
+    endTime: z.string().datetime({
+      offset: true,
+      message: 'Thời gian kết thúc không đúng định dạng ISO 8601',
+    }),
+    guestName: z
+      .string()
+      .trim()
+      .min(1, 'Tên khách hàng không được để trống')
+      .max(191, 'Tên khách hàng không được vượt quá 191 ký tự'),
+    guestPhone: guestPhoneSchema,
+    intervalWeeks: intervalWeeksSchema,
+    occurrences: occurrencesSchema,
+    conflictMode: conflictModeSchema,
+    note: noteSchema.default(null),
+  })
+  .strict();
+
+export type CreateAdminGuestBookingSeriesInput = z.infer<
+  typeof createAdminGuestBookingSeriesSchema
+>;
+
+export const adminBookingSeriesParamsSchema = z
+  .object({
+    seriesId: z.string().uuid('ID chuỗi đặt phòng không đúng định dạng UUID'),
+  })
+  .strict();
+
+export type AdminBookingSeriesParamsInput = z.infer<typeof adminBookingSeriesParamsSchema>;
+
+export const adminCancelBookingSeriesBodySchema = z
+  .object({
+    reason: z
+      .string({ message: 'Lý do hủy không được để trống' })
+      .trim()
+      .min(1, 'Lý do hủy không được để trống')
+      .max(500, 'Lý do hủy không được vượt quá 500 ký tự'),
+  })
+  .strict();
+
+export type AdminCancelBookingSeriesBodyInput = z.infer<typeof adminCancelBookingSeriesBodySchema>;
+
+export const adminRescheduleBookingSeriesBodySchema = z
+  .object({
+    dayOffset: dayOffsetSchema,
+    startTimeOfDay: timeOfDaySchema('Giờ bắt đầu'),
+    endTimeOfDay: timeOfDaySchema('Giờ kết thúc'),
+    roomId: z.string().uuid('ID phòng không đúng định dạng UUID').optional(),
+    reason: z
+      .string({ message: 'Lý do đổi lịch không được để trống' })
+      .trim()
+      .min(1, 'Lý do đổi lịch không được để trống')
+      .max(500, 'Lý do đổi lịch không được vượt quá 500 ký tự'),
+    note: noteSchema.optional(),
+    acknowledgePriceDelta: z.boolean().optional().default(false),
+  })
+  .strict();
+
+export type AdminRescheduleBookingSeriesBodyInput = z.infer<
+  typeof adminRescheduleBookingSeriesBodySchema
+>;

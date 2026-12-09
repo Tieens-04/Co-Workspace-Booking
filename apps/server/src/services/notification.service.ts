@@ -1,10 +1,16 @@
+import { Prisma } from '@prisma/client';
 import nodemailer, { Transporter } from 'nodemailer';
 import { ENV } from '../config/env.config.js';
 import type { ContactConfig } from '../config/contact.config.js';
 import { parseSmtpConfig, type NotificationConfig } from '../config/smtp.config.js';
 import { CLOSING_HOUR, OPENING_HOUR } from '../utils/booking-time.util.js';
 import { logEmailFailure } from '../utils/email-log.util.js';
-import { buildBookingIcs, sanitizeIcsFilename } from '../utils/ics.util.js';
+import {
+  buildBookingIcs,
+  buildBookingSeriesIcs,
+  type BookingSeriesIcsSession,
+  sanitizeIcsFilename,
+} from '../utils/ics.util.js';
 import type { BookingRoomUnavailableCause } from '../types/booking.type.js';
 export type { NotificationConfig } from '../config/smtp.config.js';
 
@@ -42,6 +48,26 @@ export interface BookingRoomUnavailableEmailPayload extends BaseBookingEmailPayl
   isPaid: boolean;
   cause: BookingRoomUnavailableCause;
   reason: string;
+}
+
+export interface SeriesEmailSessionItem extends BookingSeriesIcsSession {
+  totalAmount: string | number;
+}
+
+export interface BaseBookingSeriesEmailPayload {
+  seriesId: string;
+  roomId: string;
+  roomName: string;
+  intervalWeeks: number;
+  requestedOccurrences: number;
+  anchorStartTime: Date | string;
+  anchorEndTime: Date | string;
+  sessions: readonly SeriesEmailSessionItem[];
+  sequence?: number;
+  dtStamp?: Date;
+  recipientEmail: string;
+  customerName: string;
+  reason?: string | null;
 }
 
 export interface PaymentReceiptEmailPayload extends BaseBookingEmailPayload {
@@ -173,6 +199,42 @@ export class NotificationService {
       };
     } catch (err: unknown) {
       logEmailFailure(operation, payload.bookingCode, err);
+      return undefined;
+    }
+  }
+
+  private buildSeriesIcalEvent(
+    payload: BaseBookingSeriesEmailPayload,
+    method: 'REQUEST' | 'CANCEL',
+    operation: 'series confirmation' | 'series reschedule' | 'series cancellation',
+  ): { filename: string; method: 'REQUEST' | 'CANCEL'; content: string } | undefined {
+    try {
+      const contact = this.getContact();
+      const content = buildBookingSeriesIcs({
+        seriesId: payload.seriesId,
+        roomId: payload.roomId,
+        roomName: payload.roomName,
+        intervalWeeks: payload.intervalWeeks,
+        requestedOccurrences: payload.requestedOccurrences,
+        anchorStartTime: payload.anchorStartTime,
+        anchorEndTime: payload.anchorEndTime,
+        sessions: payload.sessions,
+        address: contact.address,
+        method,
+        sequence: payload.sequence ?? 0,
+        organizerEmail: contact.email,
+        organizerName: 'Co-Space Working',
+        attendeeEmail: payload.recipientEmail,
+        attendeeName: payload.customerName,
+        dtStamp: payload.dtStamp,
+      });
+      return {
+        filename: sanitizeIcsFilename(`series-${payload.seriesId.slice(0, 8)}`),
+        method,
+        content,
+      };
+    } catch (err: unknown) {
+      logEmailFailure(operation, payload.seriesId, err);
       return undefined;
     }
   }
@@ -648,6 +710,140 @@ ${this.renderContactFooterText()}
       logEmailFailure('room unavailable', payload.bookingCode, err);
       return false;
     }
+  }
+
+  private async sendSeriesEmail(
+    payload: BaseBookingSeriesEmailPayload,
+    options: {
+      heading: string;
+      headingColor: string;
+      intro: string;
+      subject: string;
+      icsMethod: 'REQUEST' | 'CANCEL';
+      operation: 'series confirmation' | 'series reschedule' | 'series cancellation';
+      reasonLabel?: string;
+    },
+  ): Promise<boolean> {
+    if (!this.transporter) {
+      return false;
+    }
+
+    try {
+      const cadence = payload.intervalWeeks === 2 ? 'Mỗi 2 tuần' : 'Hằng tuần';
+      const totalActive = payload.sessions
+        .filter((s) => s.status !== 'CANCELLED')
+        .reduce((sum, s) => sum.add(new Prisma.Decimal(s.totalAmount || 0)), new Prisma.Decimal(0));
+
+      const sessionRowsHtml = payload.sessions
+        .map((s) => {
+          const statusLabel =
+            s.status === 'CANCELLED'
+              ? 'Đã hủy'
+              : s.status === 'COMPLETED'
+                ? 'Hoàn tất'
+                : s.status === 'NO_SHOW'
+                  ? 'Không đến'
+                  : 'Đã xác nhận';
+          return `<li style="margin: 6px 0;"><strong>Buổi ${s.seriesIndex} (${escapeHtml(s.bookingCode)}):</strong> ${escapeHtml(formatDate(s.startTime))} – ${escapeHtml(formatDate(s.endTime))} · ${escapeHtml(s.roomName)} · ${escapeHtml(formatVND(s.totalAmount))} · <em>${statusLabel}</em></li>`;
+        })
+        .join('');
+
+      const sessionLinesText = payload.sessions
+        .map(
+          (s) =>
+            `- Buổi ${s.seriesIndex} (${s.bookingCode}): ${formatDate(s.startTime)} - ${formatDate(s.endTime)} | ${s.roomName} | ${formatVND(s.totalAmount)} | ${s.status}`,
+        )
+        .join('\n');
+
+      const reasonTrimmed = payload.reason?.trim() || '';
+      const reasonHtml =
+        reasonTrimmed && options.reasonLabel
+          ? `<p style="margin: 6px 0;"><strong>${escapeHtml(options.reasonLabel)}:</strong> ${escapeHtml(reasonTrimmed)}</p>`
+          : '';
+      const reasonText =
+        reasonTrimmed && options.reasonLabel ? `\n${options.reasonLabel}: ${reasonTrimmed}` : '';
+
+      const html = `
+        <div style="font-family: Arial, sans-serif; max-width: 640px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;">
+          <h2 style="color: ${options.headingColor};">${escapeHtml(options.heading)}</h2>
+          <p>Xin chào <strong>${escapeHtml(payload.customerName)}</strong>,</p>
+          <p>${escapeHtml(options.intro)}</p>
+          <div style="background-color: #f7fafc; padding: 16px; border-radius: 6px; margin: 16px 0;">
+            <p style="margin: 6px 0;"><strong>Phòng mặc định:</strong> ${escapeHtml(payload.roomName)}</p>
+            <p style="margin: 6px 0;"><strong>Tần suất:</strong> ${escapeHtml(cadence)} (${payload.sessions.length}/${payload.requestedOccurrences} buổi)</p>
+            <p style="margin: 6px 0;"><strong>Tổng tiền các buổi còn hiệu lực:</strong> ${escapeHtml(formatVND(totalActive.toFixed(2)))}</p>
+            ${reasonHtml}
+          </div>
+          <ul style="padding-left: 18px; margin: 12px 0;">${sessionRowsHtml}</ul>
+          ${this.renderContactFooterHtml()}
+        </div>
+      `;
+
+      const text = `
+${options.heading}
+Xin chào ${payload.customerName},
+${options.intro}
+Phòng mặc định: ${payload.roomName}
+Tần suất: ${cadence} (${payload.sessions.length}/${payload.requestedOccurrences} buổi)
+Tổng tiền các buổi còn hiệu lực: ${formatVND(totalActive.toFixed(2))}${reasonText}
+${sessionLinesText}
+${this.renderContactFooterText()}
+      `.trim();
+
+      const icalEvent = this.buildSeriesIcalEvent(payload, options.icsMethod, options.operation);
+      await this.transporter.sendMail({
+        from: this.config.smtpFrom,
+        to: payload.recipientEmail,
+        subject: options.subject,
+        text,
+        html,
+        ...(icalEvent ? { icalEvent } : {}),
+      });
+      return true;
+    } catch (err: unknown) {
+      logEmailFailure(options.operation, payload.seriesId, err);
+      return false;
+    }
+  }
+
+  async sendBookingSeriesConfirmation(payload: BaseBookingSeriesEmailPayload): Promise<boolean> {
+    return this.sendSeriesEmail(payload, {
+      heading: 'Xác nhận chuỗi đặt lịch định kỳ',
+      headingColor: '#2b6cb0',
+      intro: 'Chuỗi đặt lịch định kỳ của bạn tại Co-Space Working đã được tạo thành công.',
+      subject: `[Co-Space] Xác nhận chuỗi lịch định kỳ - ${payload.roomName}`,
+      icsMethod: 'REQUEST',
+      operation: 'series confirmation',
+    });
+  }
+
+  async sendBookingSeriesCancellation(
+    payload: BaseBookingSeriesEmailPayload & { allCancelled: boolean },
+  ): Promise<boolean> {
+    return this.sendSeriesEmail(payload, {
+      heading: 'Thông báo hủy chuỗi đặt lịch định kỳ',
+      headingColor: '#c53030',
+      intro: payload.allCancelled
+        ? 'Toàn bộ các buổi trong chuỗi đặt lịch định kỳ của bạn tại Co-Space Working đã được hủy.'
+        : 'Các buổi đủ điều kiện còn lại trong chuỗi đặt lịch định kỳ của bạn đã được hủy.',
+      subject: `[Co-Space] Thông báo hủy chuỗi lịch định kỳ - ${payload.roomName}`,
+      icsMethod: payload.allCancelled ? 'CANCEL' : 'REQUEST',
+      operation: 'series cancellation',
+      reasonLabel: 'Lý do hủy',
+    });
+  }
+
+  async sendBookingSeriesRescheduled(payload: BaseBookingSeriesEmailPayload): Promise<boolean> {
+    return this.sendSeriesEmail(payload, {
+      heading: 'Xác nhận đổi lịch chuỗi đặt phòng định kỳ',
+      headingColor: '#2b6cb0',
+      intro:
+        'Các buổi đủ điều kiện trong chuỗi đặt lịch định kỳ của bạn đã được cập nhật lịch mới.',
+      subject: `[Co-Space] Cập nhật lịch chuỗi định kỳ - ${payload.roomName}`,
+      icsMethod: 'REQUEST',
+      operation: 'series reschedule',
+      reasonLabel: 'Lý do đổi lịch',
+    });
   }
 }
 

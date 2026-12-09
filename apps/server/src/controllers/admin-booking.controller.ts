@@ -19,6 +19,12 @@ import {
   AdminRescheduleBookingParamsInput,
   AdminRescheduleBookingBodyInput,
   GetRevenueQueryInput,
+  PreviewAdminBookingSeriesInput,
+  CreateAdminCustomerBookingSeriesInput,
+  CreateAdminGuestBookingSeriesInput,
+  AdminBookingSeriesParamsInput,
+  AdminCancelBookingSeriesBodyInput,
+  AdminRescheduleBookingSeriesBodyInput,
 } from '../validators/admin-booking.validator.js';
 
 export class AdminBookingController {
@@ -157,6 +163,103 @@ export class AdminBookingController {
       const query = req.query as unknown as GetRevenueQueryInput;
       const data = await this.service.getRevenue(query);
       return sendSuccess(res, data, 'Lấy báo cáo doanh thu thành công', 200);
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  previewBookingSeries = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const body = req.body as PreviewAdminBookingSeriesInput;
+      const data = await this.service.previewBookingSeries(body);
+      return sendSuccess(res, data, 'Xem trước lịch định kỳ thành công', 200);
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  createCustomerBookingSeries = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const body = req.body as CreateAdminCustomerBookingSeriesInput;
+      const key = parseIdempotencyKey(req.get('Idempotency-Key'));
+      const { idempotentReplay, ...data } = await this.service.createCustomerBookingSeries(
+        body,
+        key ? { adminId: req.user!.sub, idempotencyKey: key } : undefined,
+        auditActorOf(req),
+      );
+      if (idempotentReplay) res.setHeader('Idempotent-Replayed', 'true');
+      return sendSuccess(
+        res,
+        data,
+        'Đặt lịch định kỳ hộ khách hàng thành công',
+        idempotentReplay ? 200 : 201,
+      );
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  createGuestBookingSeries = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const body = req.body as CreateAdminGuestBookingSeriesInput;
+      const key = parseIdempotencyKey(req.get('Idempotency-Key'));
+      const { idempotentReplay, ...data } = await this.service.createGuestBookingSeries(
+        body,
+        key ? { adminId: req.user!.sub, idempotencyKey: key } : undefined,
+        auditActorOf(req),
+      );
+      if (idempotentReplay) res.setHeader('Idempotent-Replayed', 'true');
+      return sendSuccess(
+        res,
+        data,
+        'Đặt lịch định kỳ cho khách vãng lai thành công',
+        idempotentReplay ? 200 : 201,
+      );
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  getBookingSeriesById = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { seriesId } = req.params as unknown as AdminBookingSeriesParamsInput;
+      const data = await this.service.getBookingSeriesById(seriesId);
+      return sendSuccess(res, data, 'Lấy chi tiết chuỗi đặt phòng thành công', 200);
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  getBookingSeriesCalendarIcs = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { seriesId } = req.params as unknown as AdminBookingSeriesParamsInput;
+      const { filename, content } = await this.service.getBookingSeriesCalendarIcs(seriesId);
+      res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).send(content);
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  cancelBookingSeries = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { seriesId } = req.params as unknown as AdminBookingSeriesParamsInput;
+      const { reason } = req.body as AdminCancelBookingSeriesBodyInput;
+      const data = await this.service.cancelBookingSeries(seriesId, reason, auditActorOf(req));
+      return sendSuccess(res, data, 'Hủy các buổi còn lại trong chuỗi thành công', 200);
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  rescheduleBookingSeries = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { seriesId } = req.params as unknown as AdminBookingSeriesParamsInput;
+      const body = req.body as AdminRescheduleBookingSeriesBodyInput;
+      const data = await this.service.rescheduleBookingSeries(seriesId, body, auditActorOf(req));
+      return sendSuccess(res, data, 'Đổi lịch chuỗi đặt phòng thành công', 200);
     } catch (err) {
       return next(err);
     }

@@ -1,4 +1,5 @@
 import { BookingStatus, PaymentStatus, PaymentMethod, Role } from '@prisma/client';
+import type { SeriesIntervalWeeks, SeriesOccurrenceStatus } from '../utils/booking-series.util.js';
 
 export const BLOCKING_BOOKING_STATUSES: readonly BookingStatus[] = [
   BookingStatus.CONFIRMED,
@@ -46,6 +47,87 @@ export interface BookingResponseDto {
   roomUnavailableReason?: string | null;
   roomUnavailableCause?: BookingRoomUnavailableCause | null;
   isOngoing?: boolean;
+  seriesId?: string | null;
+  seriesIndex?: number | null;
+  seriesCount?: number | null;
+  seriesIntervalWeeks?: number | null;
+}
+
+export interface SeriesOccurrencePreviewDto {
+  seriesIndex: number;
+  startTime: Date;
+  endTime: Date;
+  status: SeriesOccurrenceStatus;
+  reason: string | null;
+  estimatedAmount: string | null;
+}
+
+export interface BookingSeriesPreviewResponseDto {
+  room: {
+    id: string;
+    name: string;
+    pricePerHour: string;
+  };
+  intervalWeeks: SeriesIntervalWeeks;
+  requestedOccurrences: number;
+  maxAdvanceDays: number;
+  hasOutOfHorizon: boolean;
+  occurrences: SeriesOccurrencePreviewDto[];
+  summary: {
+    totalRequested: number;
+    availableCount: number;
+    conflictCount: number;
+    outOfHorizonCount: number;
+    canCreateAllOrNothing: boolean;
+    canCreateSkipConflicts: boolean;
+    estimatedTotalAmount: string;
+  };
+}
+
+export interface BookingSeriesSummaryDto {
+  totalCreated: number;
+  confirmedCount: number;
+  cancelledCount: number;
+  completedCount: number;
+  noShowCount: number;
+  paidCount: number;
+  unpaidCount: number;
+  totalAmount: string;
+}
+
+export interface BookingSeriesDetailDto {
+  id: string;
+  room: BookingRoomDto;
+  intervalWeeks: number;
+  requestedOccurrences: number;
+  anchorStartTime: Date;
+  anchorEndTime: Date;
+  createdAt: Date;
+  bookings: BookingResponseDto[];
+  summary: BookingSeriesSummaryDto;
+}
+
+export interface SeriesSkippedBookingDto {
+  bookingId: string;
+  bookingCode: string;
+  seriesIndex: number | null;
+  startTime: Date;
+  endTime: Date;
+  status: BookingStatus;
+  paymentStatus: PaymentStatus;
+  reason: string;
+}
+
+export interface CancelBookingSeriesResponseDto {
+  series: BookingSeriesDetailDto;
+  cancelledBookings: BookingResponseDto[];
+  skippedBookings: SeriesSkippedBookingDto[];
+}
+
+export interface RescheduleBookingSeriesResponseDto {
+  series: BookingSeriesDetailDto;
+  rescheduledBookings: BookingResponseDto[];
+  skippedBookings: SeriesSkippedBookingDto[];
 }
 
 export interface FutureBookingWarningItem {

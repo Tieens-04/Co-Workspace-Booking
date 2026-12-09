@@ -31,6 +31,12 @@ import {
   markNoShowBodySchema,
   adminRescheduleBookingParamsSchema,
   adminRescheduleBookingBodySchema,
+  previewAdminBookingSeriesSchema,
+  createAdminCustomerBookingSeriesSchema,
+  createAdminGuestBookingSeriesSchema,
+  adminBookingSeriesParamsSchema,
+  adminCancelBookingSeriesBodySchema,
+  adminRescheduleBookingSeriesBodySchema,
   adminBookingMutationQuerySchema,
   getRevenueQuerySchema,
   exportReportQuerySchema,
@@ -85,6 +91,48 @@ router.get(
   '/bookings',
   validateQuery(getAdminBookingsQuerySchema),
   adminBookingController.getBookings,
+);
+// Recurring series routes MUST stay mounted ahead of /bookings/:id.
+router.post(
+  '/bookings/series/preview',
+  validateBody(previewAdminBookingSeriesSchema),
+  adminBookingController.previewBookingSeries,
+);
+router.post(
+  '/bookings/series',
+  validateBody(createAdminCustomerBookingSeriesSchema),
+  adminBookingController.createCustomerBookingSeries,
+);
+router.post(
+  '/bookings/guest/series',
+  validateBody(createAdminGuestBookingSeriesSchema),
+  adminBookingController.createGuestBookingSeries,
+);
+router.get(
+  '/bookings/series/:seriesId/calendar.ics',
+  validateParams(adminBookingSeriesParamsSchema),
+  validateQuery(adminBookingMutationQuerySchema),
+  adminBookingController.getBookingSeriesCalendarIcs,
+);
+router.get(
+  '/bookings/series/:seriesId',
+  validateParams(adminBookingSeriesParamsSchema),
+  validateQuery(adminBookingMutationQuerySchema),
+  adminBookingController.getBookingSeriesById,
+);
+router.patch(
+  '/bookings/series/:seriesId',
+  validateParams(adminBookingSeriesParamsSchema),
+  validateQuery(adminBookingMutationQuerySchema),
+  validateBody(adminRescheduleBookingSeriesBodySchema),
+  adminBookingController.rescheduleBookingSeries,
+);
+router.patch(
+  '/bookings/series/:seriesId/cancel',
+  validateParams(adminBookingSeriesParamsSchema),
+  validateQuery(adminBookingMutationQuerySchema),
+  validateBody(adminCancelBookingSeriesBodySchema),
+  adminBookingController.cancelBookingSeries,
 );
 router.post(
   '/bookings',

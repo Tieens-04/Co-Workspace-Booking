@@ -11,7 +11,7 @@ export const RESCHEDULE_MIN_LEAD_MINUTES = 60;
 export const OPENING_HOUR = 7;
 export const CLOSING_HOUR = 22;
 export const VIETNAM_TIMEZONE = 'Asia/Ho_Chi_Minh';
-const VIETNAM_OFFSET_MS = 7 * 60 * 60 * 1000;
+export const VIETNAM_OFFSET_MS = 7 * 60 * 60 * 1000;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

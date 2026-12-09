@@ -4,30 +4,47 @@ import {
   AdminBookingRepositoryContract,
   bookingRepository,
 } from '../repositories/booking.repository.js';
+import {
+  BookingSeriesRepository,
+  bookingSeriesRepository,
+} from '../repositories/booking-series.repository.js';
+import { countBookingSeriesReschedules } from '../repositories/audit.repository.js';
 import { bookingService as defaultBookingService, BookingService } from './booking.service.js';
 import {
   AdminBookingListResponseData,
   AdminRescheduleBookingRepoInput,
+  AdminRescheduleBookingSeriesRepoInput,
+  AdminBookingSeriesDetailDto,
+  AdminCancelBookingSeriesResponseDto,
+  AdminRescheduleBookingSeriesResponseDto,
   RecordRefundRepoInput,
   AdminBookingResponseDto,
   FindAdminBookingsFilter,
   RevenuePeriodFilter,
   AdminRevenueResponseDto,
 } from '../types/admin-booking.type.js';
+import type { BookingSeriesPreviewResponseDto } from '../types/booking.type.js';
 import {
   CreateAdminCustomerBookingInput,
+  CreateAdminCustomerBookingSeriesInput,
+  CreateAdminGuestBookingSeriesInput,
   CreateGuestBookingInput,
+  PreviewAdminBookingSeriesInput,
 } from '../validators/admin-booking.validator.js';
 import { emailOutboxService, EmailOutboxService } from './email-outbox.service.js';
 import { resolveRevenuePeriod } from '../utils/revenue-period.util.js';
-import { hashBookingIntent } from '../utils/idempotency.util.js';
+import { hashBookingIntent, hashBookingSeriesIntent } from '../utils/idempotency.util.js';
 import { runBookingCodeRetries } from '../utils/booking-code-retry.util.js';
+import { ENV } from '../config/env.config.js';
+import { AppError } from '../utils/error.util.js';
+import { buildSeriesCalendarIcsResult } from '../utils/ics.util.js';
 
 export class AdminBookingService {
   constructor(
     private readonly bookingService: BookingService = defaultBookingService,
     private readonly adminBookingRepo: AdminBookingRepositoryContract = bookingRepository,
     private readonly emailOutbox: Pick<EmailOutboxService, 'kick'> = emailOutboxService,
+    private readonly seriesRepo: BookingSeriesRepository = bookingSeriesRepository,
   ) {}
 
   async getBookings(
@@ -174,6 +191,122 @@ export class AdminBookingService {
     // CWB-57: always aggregate a bounded period (default last 90 days, max 366).
     const period = resolveRevenuePeriod(filter, now);
     return this.adminBookingRepo.calculateRevenue({ ...filter, ...period }, now);
+  }
+
+  async previewBookingSeries(
+    input: PreviewAdminBookingSeriesInput,
+    now = new Date(),
+  ): Promise<BookingSeriesPreviewResponseDto> {
+    return this.seriesRepo.previewSeries(input, now);
+  }
+
+  async createCustomerBookingSeries(
+    input: CreateAdminCustomerBookingSeriesInput,
+    retry?: { adminId: string; idempotencyKey: string },
+    actor?: AuditActor,
+  ): Promise<AdminBookingSeriesDetailDto & { idempotentReplay?: boolean }> {
+    const idempotency = retry
+      ? {
+          scope: `admin:${retry.adminId}`,
+          key: retry.idempotencyKey,
+          hash: hashBookingSeriesIntent(input),
+        }
+      : undefined;
+    const result = await this.seriesRepo.createSeriesForAdmin({
+      userId: input.customerId,
+      roomId: input.roomId,
+      startTime: input.startTime,
+      endTime: input.endTime,
+      intervalWeeks: input.intervalWeeks,
+      occurrences: input.occurrences,
+      conflictMode: input.conflictMode,
+      note: input.note,
+      idempotency,
+      ...(actor ? { auditActor: actor } : {}),
+    });
+    if (!result.idempotentReplay) this.emailOutbox.kick();
+    return result;
+  }
+
+  async createGuestBookingSeries(
+    input: CreateAdminGuestBookingSeriesInput,
+    retry?: { adminId: string; idempotencyKey: string },
+    actor?: AuditActor,
+  ): Promise<AdminBookingSeriesDetailDto & { idempotentReplay?: boolean }> {
+    const idempotency = retry
+      ? {
+          scope: `admin:${retry.adminId}`,
+          key: retry.idempotencyKey,
+          hash: hashBookingSeriesIntent(input),
+        }
+      : undefined;
+    return this.seriesRepo.createSeriesForAdmin({
+      userId: null,
+      guestName: input.guestName,
+      guestPhone: input.guestPhone,
+      roomId: input.roomId,
+      startTime: input.startTime,
+      endTime: input.endTime,
+      intervalWeeks: input.intervalWeeks,
+      occurrences: input.occurrences,
+      conflictMode: input.conflictMode,
+      note: input.note,
+      idempotency,
+      ...(actor ? { auditActor: actor } : {}),
+    });
+  }
+
+  async getBookingSeriesById(
+    seriesId: string,
+    now = new Date(),
+  ): Promise<AdminBookingSeriesDetailDto> {
+    const series = await this.seriesRepo.findByIdForAdmin(seriesId, now);
+    if (!series) {
+      throw new AppError('SERIES_NOT_FOUND', 'Không tìm thấy chuỗi đặt phòng', 404);
+    }
+    return series;
+  }
+
+  async getBookingSeriesCalendarIcs(
+    seriesId: string,
+    now: Date = new Date(),
+  ): Promise<{ filename: string; content: string }> {
+    const series = await this.getBookingSeriesById(seriesId, now);
+    if (!series.bookings.some((b) => b.status === 'CONFIRMED')) {
+      throw new AppError(
+        'BOOKING_STATE_CONFLICT',
+        'Chỉ có thể tải file lịch cho chuỗi đặt phòng còn buổi đang xác nhận',
+        409,
+      );
+    }
+    const sequence = await countBookingSeriesReschedules(series.id);
+    return buildSeriesCalendarIcsResult(series, ENV.CONTACT.address, sequence, now);
+  }
+
+  async cancelBookingSeries(
+    seriesId: string,
+    reason: string,
+    actor?: AuditActor,
+    clock?: (() => Date) | Date,
+  ): Promise<AdminCancelBookingSeriesResponseDto> {
+    const result = await this.seriesRepo.cancelSeriesForAdmin(seriesId, reason, actor, clock);
+    if (result.series.customer.kind === 'USER') {
+      this.emailOutbox.kick();
+    }
+    return result;
+  }
+
+  async rescheduleBookingSeries(
+    seriesId: string,
+    input: AdminRescheduleBookingSeriesRepoInput,
+    actor?: AuditActor,
+    clock?: (() => Date) | Date,
+  ): Promise<AdminRescheduleBookingSeriesResponseDto> {
+    const result = await this.seriesRepo.rescheduleSeriesForAdmin(seriesId, input, actor, clock);
+    if (result.series.customer.kind === 'USER') {
+      this.emailOutbox.kick();
+    }
+    return result;
   }
 }
 

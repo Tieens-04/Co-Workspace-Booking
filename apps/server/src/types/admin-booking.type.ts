@@ -1,5 +1,10 @@
 import { BookingStatus, PaymentMethod, PaymentStatus, Role } from '@prisma/client';
-import { BookingRoomDto, BookingRoomUnavailableCause } from './booking.type.js';
+import {
+  BookingRoomDto,
+  BookingRoomUnavailableCause,
+  BookingSeriesSummaryDto,
+  SeriesSkippedBookingDto,
+} from './booking.type.js';
 
 export interface AdminRefundDto {
   id: string;
@@ -58,7 +63,46 @@ export interface AdminBookingResponseDto {
   roomUnavailable?: boolean;
   roomUnavailableReason?: string | null;
   roomUnavailableCause?: BookingRoomUnavailableCause | null;
+  seriesId?: string | null;
+  seriesIndex?: number | null;
+  seriesCount?: number | null;
+  seriesIntervalWeeks?: number | null;
   customer: AdminBookingCustomerDto;
+}
+
+export interface AdminBookingSeriesDetailDto {
+  id: string;
+  room: BookingRoomDto;
+  intervalWeeks: number;
+  requestedOccurrences: number;
+  anchorStartTime: Date;
+  anchorEndTime: Date;
+  createdAt: Date;
+  customer: AdminBookingCustomerDto;
+  bookings: AdminBookingResponseDto[];
+  summary: BookingSeriesSummaryDto;
+}
+
+export interface AdminCancelBookingSeriesResponseDto {
+  series: AdminBookingSeriesDetailDto;
+  cancelledBookings: AdminBookingResponseDto[];
+  skippedBookings: SeriesSkippedBookingDto[];
+}
+
+export interface AdminRescheduleBookingSeriesResponseDto {
+  series: AdminBookingSeriesDetailDto;
+  rescheduledBookings: AdminBookingResponseDto[];
+  skippedBookings: SeriesSkippedBookingDto[];
+}
+
+export interface AdminRescheduleBookingSeriesRepoInput {
+  dayOffset: number;
+  startTimeOfDay: string;
+  endTimeOfDay: string;
+  roomId?: string;
+  reason: string;
+  note?: string | null;
+  acknowledgePriceDelta?: boolean;
 }
 
 export interface FindAdminBookingsFilter {

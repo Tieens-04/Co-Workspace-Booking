@@ -64,9 +64,9 @@ export type BookingGuestIdentity = {
 
 export type BookingIdentity = BookingUserIdentity | BookingGuestIdentity;
 
-type CustomerLockMode = 'SELF' | 'ADMIN_FOR_CUSTOMER';
+export type CustomerLockMode = 'SELF' | 'ADMIN_FOR_CUSTOMER';
 
-async function assertNoActivePaymentIntent(
+export async function assertNoActivePaymentIntent(
   tx: Prisma.TransactionClient,
   bookingId: string,
   evaluationTime: Date,
@@ -83,12 +83,16 @@ async function assertNoActivePaymentIntent(
   }
 }
 
-async function cancelPendingPaymentIntents(
+export async function cancelPendingPaymentIntents(
   tx: Prisma.TransactionClient,
-  bookingId: string,
+  bookingId: string | readonly string[],
 ): Promise<void> {
+  if (typeof bookingId !== 'string' && bookingId.length === 0) return;
   await tx.paymentIntent.updateMany({
-    where: { bookingId, status: PaymentIntentStatus.PENDING },
+    where: {
+      bookingId: typeof bookingId === 'string' ? bookingId : { in: [...bookingId] },
+      status: PaymentIntentStatus.PENDING,
+    },
     data: { status: PaymentIntentStatus.CANCELLED },
   });
 }
@@ -110,7 +114,7 @@ const invalidCustomerRoleError = (): AppError =>
  * CWB-78, CWB-87, CWB-88, CWB-112, CWB-99: locks the customer's `users` row first (before
  * rooms/bookings) and enforces lifecycle guards inside the booking transaction.
  */
-async function lockBookableCustomer(
+export async function lockBookableCustomer(
   tx: Prisma.TransactionClient,
   userId: string,
   mode: CustomerLockMode = 'SELF',
@@ -143,12 +147,47 @@ export const activeBookingLimitError = (limit: number): AppError =>
     { limit },
   );
 
+export const activeSeriesLimitError = (limit: number): AppError =>
+  new AppError(
+    'ACTIVE_SERIES_LIMIT',
+    `Bạn đã đạt giới hạn ${limit} chuỗi đặt lịch định kỳ đang mở. Vui lòng hoàn tất hoặc hủy bớt một chuỗi trước khi đặt thêm.`,
+    409,
+    { limit },
+  );
+
+async function getCustomerActiveSlotCounts(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  now: Date,
+): Promise<{ singleActive: number; activeSeriesCount: number; totalSlots: number }> {
+  const [singleActive, activeSeriesRows] = await Promise.all([
+    tx.booking.count({
+      where: { userId, seriesId: null, status: BookingStatus.CONFIRMED, startTime: { gte: now } },
+    }),
+    tx.booking.findMany({
+      where: {
+        userId,
+        seriesId: { not: null },
+        status: BookingStatus.CONFIRMED,
+        startTime: { gte: now },
+      },
+      distinct: ['seriesId'],
+      select: { seriesId: true },
+    }),
+  ]);
+  const activeSeriesCount = activeSeriesRows.length;
+  return {
+    singleActive,
+    activeSeriesCount,
+    totalSlots: singleActive + activeSeriesCount,
+  };
+}
+
 /**
- * CWB-78: a customer may hold at most `limit` not-yet-started CONFIRMED bookings
- * (`startTime >= now`), intentionally excluding already-started ongoing bookings shown in the
- * "Sắp tới" (`UPCOMING`, `endTime > now`) history view (CWB-92). Must run inside the booking
- * transaction after the customer's `users` row is locked, so concurrent requests of the same
- * customer (any room) serialize here.
+ * CWB-78, CWB-107: a customer may hold at most `limit` active booking slots (`startTime >= now`),
+ * where each standalone CONFIRMED booking counts as 1 slot and each active recurring series
+ * (having >= 1 upcoming CONFIRMED session) counts as 1 slot. Must run inside the transaction
+ * after the customer's `users` row is locked so concurrent requests serialize here.
  */
 async function assertActiveBookingCapacity(
   tx: Prisma.TransactionClient,
@@ -156,10 +195,20 @@ async function assertActiveBookingCapacity(
   now: Date,
   limit: number,
 ): Promise<void> {
-  const active = await tx.booking.count({
-    where: { userId, status: BookingStatus.CONFIRMED, startTime: { gte: now } },
-  });
-  if (active >= limit) throw activeBookingLimitError(limit);
+  const { totalSlots } = await getCustomerActiveSlotCounts(tx, userId, now);
+  if (totalSlots >= limit) throw activeBookingLimitError(limit);
+}
+
+export async function assertActiveSeriesCapacity(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  now: Date,
+  maxActiveSlots: number,
+  maxActiveSeries: number,
+): Promise<void> {
+  const { activeSeriesCount, totalSlots } = await getCustomerActiveSlotCounts(tx, userId, now);
+  if (activeSeriesCount >= maxActiveSeries) throw activeSeriesLimitError(maxActiveSeries);
+  if (totalSlots >= maxActiveSlots) throw activeBookingLimitError(maxActiveSlots);
 }
 
 /**
@@ -172,6 +221,7 @@ export interface NoShowScope {
   to?: Date;
   roomId?: string;
   userIds?: string[];
+  seriesId?: string;
 }
 
 export type CreateBookingRepoInput = {
@@ -186,7 +236,7 @@ export type CreateBookingRepoInput = {
   idempotency?: BookingIdempotency;
 } & BookingIdentity;
 
-function assertRoomBookable(lockedRoom: Pick<LockedRoomRecord, 'status'>): void {
+export function assertRoomBookable(lockedRoom: Pick<LockedRoomRecord, 'status'>): void {
   if (lockedRoom.status === 'ARCHIVED') {
     throw new AppError('ROOM_NOT_AVAILABLE', 'Phòng đã ngừng kinh doanh, không thể đặt phòng', 409);
   }
@@ -270,6 +320,10 @@ function toBookingResponse(
     roomUnavailable: false,
     roomUnavailableReason: null,
     roomUnavailableCause: null,
+    seriesId: booking.seriesId ?? null,
+    seriesIndex: booking.seriesIndex ?? null,
+    seriesCount: null,
+    seriesIntervalWeeks: null,
   };
 }
 
@@ -436,13 +490,21 @@ export const bookingReadSelect = {
   cancelledAt: true,
   cancelledBy: true,
   refundedAmount: true,
+  seriesId: true,
+  seriesIndex: true,
+  series: {
+    select: {
+      intervalWeeks: true,
+      requestedOccurrences: true,
+    },
+  },
 } satisfies Prisma.BookingSelect;
 
 export type BookingReadRecord = Prisma.BookingGetPayload<{
   select: typeof bookingReadSelect;
 }>;
 
-const formatAmount = (amt: unknown): string =>
+export const formatAmount = (amt: unknown): string =>
   amt &&
   typeof amt === 'object' &&
   'toFixed' in amt &&
@@ -481,6 +543,10 @@ export function mapBookingRecordToDto(
     refundedAmount: formatAmount(record.refundedAmount),
     ...unavailability,
     isOngoing: isBookingOngoing(record, now),
+    seriesId: record.seriesId ?? null,
+    seriesIndex: record.seriesIndex ?? null,
+    seriesCount: record.series?.requestedOccurrences ?? null,
+    seriesIntervalWeeks: record.series?.intervalWeeks ?? null,
   };
 }
 
@@ -507,6 +573,14 @@ export const adminBookingReadSelect = {
   cancelledAt: true,
   cancelledBy: true,
   refundedAmount: true,
+  seriesId: true,
+  seriesIndex: true,
+  series: {
+    select: {
+      intervalWeeks: true,
+      requestedOccurrences: true,
+    },
+  },
   refunds: {
     select: {
       id: true,
@@ -623,6 +697,10 @@ export function mapAdminBookingRecordToDto(
         }))
       : undefined,
     ...unavailability,
+    seriesId: record.seriesId ?? null,
+    seriesIndex: record.seriesIndex ?? null,
+    seriesCount: record.series?.requestedOccurrences ?? null,
+    seriesIntervalWeeks: record.series?.intervalWeeks ?? null,
     customer,
   };
 }
@@ -2136,6 +2214,7 @@ export class BookingRepository
       endTime: { lte: now ?? new Date(), ...(scope?.from ? { gt: scope.from } : {}) },
       ...(scope?.to ? { startTime: { lt: scope.to } } : {}),
       ...(scope?.roomId ? { roomId: scope.roomId } : {}),
+      ...(scope?.seriesId ? { seriesId: scope.seriesId } : {}),
       ...(userId ? { userId } : scope?.userIds ? { userId: { in: scope.userIds } } : {}),
       ...(id ? { id } : {}),
     };

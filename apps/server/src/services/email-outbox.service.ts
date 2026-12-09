@@ -23,7 +23,10 @@ import {
   emailVerificationRepository,
   VERIFICATION_TOKEN_TTL_MINUTES,
 } from '../repositories/email-verification.repository.js';
-import { countBookingReschedules } from '../repositories/audit.repository.js';
+import {
+  countBookingReschedules,
+  countBookingSeriesReschedules,
+} from '../repositories/audit.repository.js';
 
 /** Attempts before a message is parked as FAILED; an admin can requeue it. */
 export const EMAIL_MAX_ATTEMPTS = 5;
@@ -67,6 +70,33 @@ const outboxInclude = {
       user: { select: { email: true, fullName: true, deletedAt: true } },
     },
   },
+  series: {
+    select: {
+      id: true,
+      roomId: true,
+      intervalWeeks: true,
+      requestedOccurrences: true,
+      anchorStartTime: true,
+      anchorEndTime: true,
+      room: { select: { id: true, name: true } },
+      user: { select: { email: true, fullName: true, deletedAt: true } },
+      bookings: {
+        orderBy: [{ seriesIndex: 'asc' }, { startTime: 'asc' }],
+        select: {
+          id: true,
+          bookingCode: true,
+          seriesIndex: true,
+          roomId: true,
+          startTime: true,
+          endTime: true,
+          totalAmount: true,
+          status: true,
+          cancellationReason: true,
+          room: { select: { id: true, name: true } },
+        },
+      },
+    },
+  },
   user: {
     select: {
       id: true,
@@ -102,6 +132,7 @@ const toDto = (row: OutboxRecord) => ({
   id: row.id,
   kind: row.kind,
   bookingId: row.bookingId,
+  seriesId: row.seriesId ?? null,
   bookingCode: row.booking?.bookingCode ?? null,
   status: row.status,
   attempts: row.attempts,
@@ -202,11 +233,123 @@ export class EmailOutboxService {
     return sent ? { status: 'DELIVERED' } : { status: 'FAILED' };
   }
 
+  private async deliverSeries(row: OutboxRecord, now: Date): Promise<boolean> {
+    const { series } = row;
+    if (!series || !series.user?.email) return false;
+    const seriesId = row.seriesId ?? series.id;
+    const sessions = series.bookings.map((b, index) => ({
+      bookingId: b.id,
+      bookingCode: b.bookingCode,
+      seriesIndex: b.seriesIndex ?? index + 1,
+      roomId: b.roomId,
+      roomName: b.room.name,
+      startTime: b.startTime,
+      endTime: b.endTime,
+      status: b.status,
+      totalAmount: b.totalAmount.toFixed(2),
+    }));
+    const rescheduleCount = await countBookingSeriesReschedules(seriesId, this.db);
+    const base = {
+      seriesId,
+      roomId: series.room.id,
+      roomName: series.room.name,
+      intervalWeeks: series.intervalWeeks,
+      requestedOccurrences: series.requestedOccurrences,
+      anchorStartTime: series.anchorStartTime,
+      anchorEndTime: series.anchorEndTime,
+      sessions,
+      dtStamp: now,
+      recipientEmail: series.user.email,
+      customerName: series.user.fullName,
+    };
+
+    if (row.kind === 'BOOKING_SERIES_CONFIRMATION') {
+      return this.notification.sendBookingSeriesConfirmation({
+        ...base,
+        sequence: rescheduleCount,
+      });
+    }
+
+    if (row.kind === 'BOOKING_SERIES_CANCELLATION') {
+      const allCancelled =
+        sessions.length > 0 && sessions.every((s) => s.status === BookingStatus.CANCELLED);
+      const cancelReason =
+        series.bookings.find((b) => b.status === BookingStatus.CANCELLED && b.cancellationReason)
+          ?.cancellationReason ?? null;
+      return this.notification.sendBookingSeriesCancellation({
+        ...base,
+        sequence: rescheduleCount + 1,
+        allCancelled,
+        reason: cancelReason,
+      });
+    }
+
+    if (row.kind === 'BOOKING_SERIES_RESCHEDULED') {
+      let reason: string | null = null;
+      if (seriesId && typeof this.db.auditEvent?.findFirst === 'function') {
+        const latestAudit = await this.db.auditEvent.findFirst({
+          where: {
+            entityType: 'BOOKING_SERIES',
+            entityId: seriesId,
+            action: 'BOOKING_SERIES_RESCHEDULED',
+          },
+          orderBy: { sequence: 'desc' },
+          select: { actorRole: true, after: true },
+        });
+        if (
+          latestAudit?.actorRole === 'ADMIN' &&
+          latestAudit.after &&
+          typeof latestAudit.after === 'object' &&
+          !Array.isArray(latestAudit.after)
+        ) {
+          const after = latestAudit.after as Record<string, unknown>;
+          const auditedSessions = Array.isArray(after.sessions)
+            ? (after.sessions as Array<Record<string, unknown>>)
+            : [];
+          const byCode = new Map(series.bookings.map((b) => [b.bookingCode, b]));
+          const matchesSnapshot =
+            auditedSessions.length > 0 &&
+            auditedSessions.every((s) => {
+              const live =
+                typeof s.bookingCode === 'string' ? byCode.get(s.bookingCode) : undefined;
+              return (
+                live &&
+                s.roomId === live.roomId &&
+                s.startTime === live.startTime.toISOString() &&
+                s.endTime === live.endTime.toISOString()
+              );
+            });
+          if (
+            matchesSnapshot &&
+            typeof after.reason === 'string' &&
+            after.reason.trim().length > 0
+          ) {
+            reason = after.reason.trim();
+          }
+        }
+      }
+      return this.notification.sendBookingSeriesRescheduled({
+        ...base,
+        sequence: Math.max(1, rescheduleCount),
+        ...(reason ? { reason } : {}),
+      });
+    }
+
+    return false;
+  }
+
   private async deliver(
     row: OutboxRecord,
     batchClosures: readonly ClosureOverlapCandidate[] = [],
     now: Date = new Date(),
   ): Promise<boolean> {
+    if (
+      row.kind === 'BOOKING_SERIES_CONFIRMATION' ||
+      row.kind === 'BOOKING_SERIES_CANCELLATION' ||
+      row.kind === 'BOOKING_SERIES_RESCHEDULED'
+    ) {
+      return this.deliverSeries(row, now);
+    }
     const { booking } = row;
     if (!booking) return false;
     const bookingId = row.bookingId ?? booking.id;
@@ -414,6 +557,22 @@ export class EmailOutboxService {
         else if (row.user.lockedAt) skipReason = 'ACCOUNT_LOCKED';
         else if (row.user.emailVerifiedAt) skipReason = 'ALREADY_VERIFIED';
         else if (!this.notification.canDeliver()) skipReason = 'SMTP_DISABLED';
+      } else if (
+        row.kind === 'BOOKING_SERIES_CONFIRMATION' ||
+        row.kind === 'BOOKING_SERIES_CANCELLATION' ||
+        row.kind === 'BOOKING_SERIES_RESCHEDULED'
+      ) {
+        if (!row.series?.user?.email) skipReason = 'NO_RECIPIENT';
+        else if (row.series.user.deletedAt) skipReason = 'ACCOUNT_DELETED';
+        else if (
+          (row.kind === 'BOOKING_SERIES_CONFIRMATION' ||
+            row.kind === 'BOOKING_SERIES_RESCHEDULED') &&
+          row.series.bookings.every((b) => b.status === BookingStatus.CANCELLED)
+        ) {
+          skipReason = 'BOOKING_CANCELLED';
+        } else if (!this.notification.canDeliver()) {
+          skipReason = 'SMTP_DISABLED';
+        }
       } else {
         if (!row.booking?.user?.email) skipReason = 'NO_RECIPIENT';
         else if (row.booking.user.deletedAt) skipReason = 'ACCOUNT_DELETED';
