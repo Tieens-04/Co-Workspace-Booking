@@ -6,19 +6,11 @@ import {
   conflictModeSchema,
   dayOffsetSchema,
   intervalWeeksSchema,
+  noteSchema,
   occurrencesSchema,
   previewBookingSeriesSchema,
   timeOfDaySchema,
 } from './booking.validator.js';
-
-const noteSchema = z
-  .union([z.string().trim().max(500, 'Ghi chú không được vượt quá 500 ký tự'), z.null()])
-  .optional()
-  .transform((val) => {
-    if (val === undefined || val === null) return null;
-    const trimmed = val.trim();
-    return trimmed === '' ? null : trimmed;
-  });
 
 export const MAX_EXPORT_DAYS = 92;
 

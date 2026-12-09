@@ -1,6 +1,6 @@
-import { createHash, randomBytes } from 'node:crypto';
 import { ENV } from '../config/env.config.js';
 import { AppError } from '../utils/error.util.js';
+import { generateOpaqueToken, hashOpaqueToken } from '../utils/token.util.js';
 import { hashPassword } from '../utils/password.util.js';
 import { getPasswordPolicyError } from '../utils/password-policy.util.js';
 import { trackBackgroundTask } from '../utils/background-tasks.util.js';
@@ -15,9 +15,6 @@ import {
 } from './notification.service.js';
 
 export const RESET_TOKEN_TTL_MINUTES = 30;
-
-export const hashResetToken = (token: string): string =>
-  createHash('sha256').update(token, 'utf8').digest('hex');
 
 /**
  * Self-service password recovery (CWB-64).
@@ -44,8 +41,8 @@ export class PasswordResetService {
       const user = await this.userRepo.findByEmail(normalizedEmail);
       if (!user || user.deletedAt || user.lockedAt) return;
 
-      const token = randomBytes(32).toString('base64url');
-      const tokenHash = hashResetToken(token);
+      const token = generateOpaqueToken();
+      const tokenHash = hashOpaqueToken(token);
       const expiresAt = new Date(now.getTime() + RESET_TOKEN_TTL_MINUTES * 60 * 1000);
       const issued = await this.resetRepo.replaceToken(user.id, tokenHash, expiresAt, now);
       if (!issued) return;
@@ -75,7 +72,7 @@ export class PasswordResetService {
 
     const passwordHash = await hashPassword(newPassword);
     const result = await this.resetRepo.consumeAndSetPassword(
-      hashResetToken(token),
+      hashOpaqueToken(token),
       passwordHash,
       now,
       (email) => getPasswordPolicyError(newPassword, email),
