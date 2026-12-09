@@ -14,57 +14,22 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
+import { formatVietnamDateTime, getVietnamTimeRange } from '@/components/booking/formatBookingTime';
 import { adminHeadClass, stackedTable as st } from '../stackedTable';
 
-const VN_TIME_ZONE = 'Asia/Ho_Chi_Minh';
 const MAX_TIMEOUT_MS = 2_147_483_647;
-
-const formatVietnamDateTime = (isoString: string): string => {
-  try {
-    const d = new Date(isoString);
-    if (isNaN(d.getTime())) return isoString;
-    return d.toLocaleString('vi-VN', {
-      timeZone: VN_TIME_ZONE,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return isoString;
-  }
-};
-
-const formatVnDate = (d: Date) =>
-  d.toLocaleDateString('vi-VN', {
-    timeZone: VN_TIME_ZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  });
-
-const formatVnTime = (d: Date) =>
-  d.toLocaleTimeString('vi-VN', {
-    timeZone: VN_TIME_ZONE,
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
 
 /** "09:00 – 11:00" over "20/10/2026" when both ends fall on the same Vietnam day. */
 function BookingTimeRange({ start, end }: { start: string; end: string }) {
-  const s = new Date(start);
-  const e = new Date(end);
-  const valid = !isNaN(s.getTime()) && !isNaN(e.getTime());
+  const range = getVietnamTimeRange(start, end);
 
-  if (valid && formatVnDate(s) === formatVnDate(e)) {
+  if (range?.sameDay) {
     return (
       <>
         <span className="block font-medium text-foreground">
-          {formatVnTime(s)} – {formatVnTime(e)}
+          {range.startTime} – {range.endTime}
         </span>
-        <span className="block text-muted-foreground">{formatVnDate(s)}</span>
+        <span className="block text-muted-foreground">{range.startDate}</span>
       </>
     );
   }

@@ -1,7 +1,6 @@
 import { lazy } from 'react';
 import { BrowserRouter, Outlet, Route, Routes } from 'react-router-dom';
 import { LazyMotion, MotionConfig } from 'motion/react';
-import { TooltipProvider } from '@/components/ui/tooltip';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
@@ -95,91 +94,89 @@ export default function App() {
     <ThemeProvider>
       <MotionConfig reducedMotion="user">
         <LazyMotion features={loadMotionFeatures} strict>
-          <TooltipProvider delayDuration={300}>
-            <BrowserRouter>
-              <AuthProvider>
-                <ToastProvider>
-                  <Routes>
-                    <Route element={<PublicLayout />}>
-                      <Route index element={<HomePage />} />
-                      <Route path="rooms" element={<RoomsPage />} />
-                      <Route path="rooms/:id" element={<RoomDetailPage />} />
+          <BrowserRouter>
+            <AuthProvider>
+              <ToastProvider>
+                <Routes>
+                  <Route element={<PublicLayout />}>
+                    <Route index element={<HomePage />} />
+                    <Route path="rooms" element={<RoomsPage />} />
+                    <Route path="rooms/:id" element={<RoomDetailPage />} />
+                    <Route
+                      element={
+                        <CustomerRoute>
+                          <Outlet />
+                        </CustomerRoute>
+                      }
+                    >
+                      <Route path="booking-confirmation" element={<BookingConfirmationPage />} />
                       <Route
-                        element={
-                          <CustomerRoute>
-                            <Outlet />
-                          </CustomerRoute>
-                        }
-                      >
-                        <Route path="booking-confirmation" element={<BookingConfirmationPage />} />
-                        <Route
-                          path="booking-confirmation/:id"
-                          element={<BookingConfirmationPage />}
-                        />
-                        <Route path="bookings" element={<BookingHistoryPage />} />
-                        <Route path="bookings/:id" element={<BookingDetailPage />} />
-                        <Route path="payment/vnpay-return" element={<VnpayReturnPage />} />
-                      </Route>
-                      <Route
-                        path="account"
-                        element={
-                          <AuthenticatedRoute>
-                            <AccountPage />
-                          </AuthenticatedRoute>
-                        }
+                        path="booking-confirmation/:id"
+                        element={<BookingConfirmationPage />}
                       />
-                      <Route path="verify-email" element={<VerifyEmailPage />} />
-                      <Route path="terms" element={<TermsPage />} />
-                      <Route path="privacy" element={<PrivacyPage />} />
-                      <Route path="booking-policy" element={<BookingPolicyPage />} />
-                      <Route path="*" element={<NotFoundPage />} />
+                      <Route path="bookings" element={<BookingHistoryPage />} />
+                      <Route path="bookings/:id" element={<BookingDetailPage />} />
+                      <Route path="payment/vnpay-return" element={<VnpayReturnPage />} />
                     </Route>
+                    <Route
+                      path="account"
+                      element={
+                        <AuthenticatedRoute>
+                          <AccountPage />
+                        </AuthenticatedRoute>
+                      }
+                    />
+                    <Route path="verify-email" element={<VerifyEmailPage />} />
+                    <Route path="terms" element={<TermsPage />} />
+                    <Route path="privacy" element={<PrivacyPage />} />
+                    <Route path="booking-policy" element={<BookingPolicyPage />} />
+                    <Route path="*" element={<NotFoundPage />} />
+                  </Route>
 
+                  <Route
+                    element={
+                      <RouteSuspense>
+                        <AuthLayout />
+                      </RouteSuspense>
+                    }
+                  >
                     <Route
                       element={
+                        <GuestRoute>
+                          <Outlet />
+                        </GuestRoute>
+                      }
+                    >
+                      <Route path="login" element={<LoginPage />} />
+                      <Route path="register" element={<RegisterPage />} />
+                    </Route>
+                    <Route path="forgot-password" element={<ForgotPasswordPage />} />
+                    <Route path="reset-password" element={<ResetPasswordPage />} />
+                  </Route>
+
+                  <Route
+                    path="admin"
+                    element={
+                      <AdminRoute>
                         <RouteSuspense>
-                          <AuthLayout />
+                          <AdminLayout />
                         </RouteSuspense>
-                      }
-                    >
-                      <Route
-                        element={
-                          <GuestRoute>
-                            <Outlet />
-                          </GuestRoute>
-                        }
-                      >
-                        <Route path="login" element={<LoginPage />} />
-                        <Route path="register" element={<RegisterPage />} />
-                      </Route>
-                      <Route path="forgot-password" element={<ForgotPasswordPage />} />
-                      <Route path="reset-password" element={<ResetPasswordPage />} />
-                    </Route>
-
-                    <Route
-                      path="admin"
-                      element={
-                        <AdminRoute>
-                          <RouteSuspense>
-                            <AdminLayout />
-                          </RouteSuspense>
-                        </AdminRoute>
-                      }
-                    >
-                      <Route index element={<AdminPage />} />
-                      <Route path="dashboard" element={<AdminDashboardPage />} />
-                      <Route path="bookings" element={<AdminBookingsPage />} />
-                      <Route path="closures" element={<AdminClosuresPage />} />
-                      <Route path="amenities" element={<AdminAmenitiesPage />} />
-                      <Route path="audit" element={<AdminAuditPage />} />
-                      <Route path="emails" element={<AdminEmailsPage />} />
-                      <Route path="users" element={<AdminUsersPage />} />
-                    </Route>
-                  </Routes>
-                </ToastProvider>
-              </AuthProvider>
-            </BrowserRouter>
-          </TooltipProvider>
+                      </AdminRoute>
+                    }
+                  >
+                    <Route index element={<AdminPage />} />
+                    <Route path="dashboard" element={<AdminDashboardPage />} />
+                    <Route path="bookings" element={<AdminBookingsPage />} />
+                    <Route path="closures" element={<AdminClosuresPage />} />
+                    <Route path="amenities" element={<AdminAmenitiesPage />} />
+                    <Route path="audit" element={<AdminAuditPage />} />
+                    <Route path="emails" element={<AdminEmailsPage />} />
+                    <Route path="users" element={<AdminUsersPage />} />
+                  </Route>
+                </Routes>
+              </ToastProvider>
+            </AuthProvider>
+          </BrowserRouter>
         </LazyMotion>
       </MotionConfig>
     </ThemeProvider>

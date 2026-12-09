@@ -177,25 +177,6 @@ export function isValidVnCalendarDate(dateStr: string): boolean {
 }
 
 /**
- * Returns Vietnam calendar dates covered by the interval [startUtc, endUtc).
- * For a range up to 8 hours, this is either 1 date or 2 dates.
- * If endUtc touches midnight (00:00:00 of next day), it does NOT include the next day
- * because [start, end) is half-open (end-exclusive).
- */
-export function getCoveredVnDates(startUtc: Date, endUtc: Date): string[] {
-  if (endUtc.getTime() <= startUtc.getTime()) {
-    return [formatVnDate(startUtc)];
-  }
-  const startDateStr = formatVnDate(startUtc);
-  const endMinusOne = new Date(endUtc.getTime() - 1);
-  const endDateStr = formatVnDate(endMinusOne);
-  if (startDateStr === endDateStr) {
-    return [startDateStr];
-  }
-  return [startDateStr, endDateStr];
-}
-
-/**
  * Parses pricePerHour string (e.g. "250000.00" or "250000") to integer cents.
  */
 export function parsePriceToCents(priceStr: string): number | null {
