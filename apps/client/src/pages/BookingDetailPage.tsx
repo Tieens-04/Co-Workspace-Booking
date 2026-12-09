@@ -4,7 +4,9 @@ import { useAuth } from '../hooks/useAuth';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useToast } from '../hooks/useToast';
 import { bookingApi } from '../services/booking.api';
-import { BookingResult } from '../types/booking';
+import { BookingResult, BookingSeriesDetail, SeriesSkippedBooking } from '../types/booking';
+import { isAbortError, readBlobErrorMessage, saveBlob } from '../utils/blob';
+import { findFirstEligibleSeriesRescheduleAnchor } from '../utils/bookingSeries';
 import { formatCurrency } from '../utils/format';
 import { getCancellationActorLabel, getPaymentMethodLabel } from '../utils/status';
 import { ArrowLeft, LoaderCircle, RotateCw, SearchX } from 'lucide-react';
@@ -30,6 +32,7 @@ import { formatVietnamDateTime } from '../components/booking/formatBookingTime';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { PaymentInstructions } from '../components/booking/PaymentInstructions';
 import { AddToCalendarMenu } from '../components/booking/AddToCalendarMenu';
+import { BookingSeriesCard } from '../components/booking/BookingSeriesCard';
 
 const UUID_REGEX = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
@@ -55,6 +58,22 @@ export const BookingDetailPage: React.FC = () => {
   const { showToast } = useToast();
 
   const [isRescheduleOpen, setIsRescheduleOpen] = useState(false);
+  const [rescheduleInitialScope, setRescheduleInitialScope] = useState<'single' | 'series'>(
+    'single',
+  );
+  const [seriesDetail, setSeriesDetail] = useState<BookingSeriesDetail | null>(null);
+  const [isSeriesDownloading, setIsSeriesDownloading] = useState(false);
+  const [showCancelSeriesConfirm, setShowCancelSeriesConfirm] = useState(false);
+  const [isCancellingSeries, setIsCancellingSeries] = useState(false);
+  const [seriesActionFeedback, setSeriesActionFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+    skippedBookings?: SeriesSkippedBooking[];
+  } | null>(null);
+  const seriesAbortRef = useRef<AbortController | null>(null);
+  const seriesIcsAbortRef = useRef<AbortController | null>(null);
+  const seriesCancelAbortRef = useRef<AbortController | null>(null);
+  const isCancellingSeriesRef = useRef<boolean>(false);
   const [state, setState] = useState<BookingDetailState>(() => ({
     sessionUserId: principal?.id,
     bookingId: id,
@@ -102,6 +121,8 @@ export const BookingDetailPage: React.FC = () => {
   const cancelAbortControllerRef = useRef<AbortController | null>(null);
   const activeSessionUserRef = useRef<string | undefined>(principal?.id);
   activeSessionUserRef.current = principal?.id;
+  const activeBookingIdRef = useRef<string | undefined>(id);
+  activeBookingIdRef.current = id;
 
   const fetchDetail = useCallback(() => {
     const currentRequestId = ++requestIdRef.current;
@@ -195,6 +216,41 @@ export const BookingDetailPage: React.FC = () => {
       });
   }, [id, principal?.id]);
 
+  const effectiveSeriesId = effectiveBooking?.seriesId ?? null;
+
+  const fetchSeriesDetail = useCallback(() => {
+    if (!effectiveSeriesId || typeof bookingApi.getBookingSeriesById !== 'function') {
+      setSeriesDetail(null);
+      return;
+    }
+    seriesAbortRef.current?.abort();
+    const controller = new AbortController();
+    seriesAbortRef.current = controller;
+    const requestingUser = principal?.id;
+    const targetBookingId = id;
+
+    bookingApi
+      .getBookingSeriesById(effectiveSeriesId, controller.signal)
+      .then((res) => {
+        if (
+          controller.signal.aborted ||
+          seriesAbortRef.current !== controller ||
+          activeSessionUserRef.current !== requestingUser ||
+          activeBookingIdRef.current !== targetBookingId
+        ) {
+          return;
+        }
+        if (res.success) {
+          setSeriesDetail(res.data);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted && seriesAbortRef.current === controller) {
+          setSeriesDetail(null);
+        }
+      });
+  }, [effectiveSeriesId, principal?.id, id]);
+
   const handleCancelBooking = useCallback(async () => {
     if (!id || !effectiveBooking || effectiveBooking.status !== 'CONFIRMED' || state.isCancelling) {
       return;
@@ -237,6 +293,9 @@ export const BookingDetailPage: React.FC = () => {
           message: res.message || 'Hủy đặt phòng thành công',
         },
       }));
+      if (effectiveSeriesId) {
+        fetchSeriesDetail();
+      }
     } catch (err: any) {
       if (
         controller.signal.aborted ||
@@ -277,7 +336,15 @@ export const BookingDetailPage: React.FC = () => {
         },
       }));
     }
-  }, [id, effectiveBooking, state.isCancelling, principal?.id, showToast]);
+  }, [
+    id,
+    effectiveBooking,
+    effectiveSeriesId,
+    fetchSeriesDetail,
+    state.isCancelling,
+    principal?.id,
+    showToast,
+  ]);
 
   useEffect(() => {
     fetchDetail();
@@ -288,8 +355,95 @@ export const BookingDetailPage: React.FC = () => {
       if (cancelAbortControllerRef.current) {
         cancelAbortControllerRef.current.abort();
       }
+      seriesAbortRef.current?.abort();
+      seriesIcsAbortRef.current?.abort();
+      seriesCancelAbortRef.current?.abort();
     };
   }, [fetchDetail]);
+
+  useEffect(() => {
+    setSeriesDetail(null);
+    setSeriesActionFeedback(null);
+    if (effectiveSeriesId) {
+      fetchSeriesDetail();
+    }
+  }, [effectiveSeriesId, fetchSeriesDetail]);
+
+  const handleDownloadSeriesIcs = useCallback(async () => {
+    if (!effectiveSeriesId || isSeriesDownloading) return;
+    seriesIcsAbortRef.current?.abort();
+    const controller = new AbortController();
+    seriesIcsAbortRef.current = controller;
+    setIsSeriesDownloading(true);
+    try {
+      const blob = await bookingApi.downloadBookingSeriesIcs(effectiveSeriesId, controller.signal);
+      if (controller.signal.aborted) return;
+      saveBlob(blob, `series-${effectiveSeriesId.slice(0, 8)}.ics`);
+    } catch (err) {
+      if (controller.signal.aborted || isAbortError(err)) return;
+      showToast(
+        await readBlobErrorMessage(err, 'Không thể tải lịch chuỗi (.ics). Vui lòng thử lại.'),
+        'error',
+      );
+    } finally {
+      if (seriesIcsAbortRef.current === controller) {
+        seriesIcsAbortRef.current = null;
+        setIsSeriesDownloading(false);
+      }
+    }
+  }, [effectiveSeriesId, isSeriesDownloading, showToast]);
+
+  const handleCancelSeries = useCallback(async () => {
+    if (!effectiveSeriesId || isCancellingSeriesRef.current || isCancellingSeries) return;
+    isCancellingSeriesRef.current = true;
+    const controller = new AbortController();
+    seriesCancelAbortRef.current = controller;
+    const requestingUser = principal?.id;
+    const targetId = id;
+
+    setIsCancellingSeries(true);
+    setSeriesActionFeedback(null);
+    try {
+      const res = await bookingApi.cancelBookingSeries(effectiveSeriesId, controller.signal);
+      if (
+        controller.signal.aborted ||
+        activeSessionUserRef.current !== requestingUser ||
+        activeBookingIdRef.current !== targetId
+      ) {
+        return;
+      }
+      setSeriesDetail(res.data.series);
+      const updatedCurrent = res.data.series.bookings.find((b) => b.id === targetId);
+      if (updatedCurrent) {
+        setState((prev) => ({ ...prev, booking: updatedCurrent }));
+      }
+      setShowCancelSeriesConfirm(false);
+      const msg = `Đã hủy ${res.data.cancelledBookings.length} buổi còn lại trong chuỗi.`;
+      showToast(msg, 'success');
+      setSeriesActionFeedback({
+        type: 'success',
+        message: msg,
+        skippedBookings: res.data.skippedBookings,
+      });
+    } catch (err: any) {
+      if (controller.signal.aborted || isAbortError(err)) return;
+      const errorMsg =
+        err?.response?.data?.message ||
+        err?.message ||
+        'Không thể hủy các buổi còn lại trong chuỗi.';
+      showToast(errorMsg, 'error');
+      setSeriesActionFeedback({
+        type: 'error',
+        message: errorMsg,
+      });
+    } finally {
+      isCancellingSeriesRef.current = false;
+      if (seriesCancelAbortRef.current === controller) {
+        seriesCancelAbortRef.current = null;
+        setIsCancellingSeries(false);
+      }
+    }
+  }, [effectiveSeriesId, isCancellingSeries, principal?.id, id, showToast]);
 
   const cancellationActorLabel =
     effectiveBooking?.status === 'CANCELLED'
@@ -306,6 +460,10 @@ export const BookingDetailPage: React.FC = () => {
   const cancelDeadline = Number.isFinite(startMs)
     ? formatVietnamDateTime(new Date(startMs - 60 * 60 * 1000).toISOString())
     : null;
+  const seriesRescheduleAnchor =
+    rescheduleInitialScope === 'series' && seriesDetail
+      ? findFirstEligibleSeriesRescheduleAnchor(seriesDetail.bookings, 'customer')
+      : null;
 
   const handleCancelDialogOpenChange = (open: boolean) => {
     // Keep the dialog open while the cancel request is in flight.
@@ -585,7 +743,10 @@ export const BookingDetailPage: React.FC = () => {
                     <Button
                       type="button"
                       variant="outline"
-                      onClick={() => setIsRescheduleOpen(true)}
+                      onClick={() => {
+                        setRescheduleInitialScope('single');
+                        setIsRescheduleOpen(true);
+                      }}
                       disabled={isWithin1Hour || effectiveBooking.paymentStatus === 'PAID'}
                       data-testid="reschedule-booking-init-btn"
                     >
@@ -615,19 +776,6 @@ export const BookingDetailPage: React.FC = () => {
                       hệ quầy lễ tân để được hỗ trợ.
                     </p>
                   )}
-
-                  <RescheduleBookingDialog
-                    isOpen={isRescheduleOpen}
-                    onOpenChange={setIsRescheduleOpen}
-                    booking={effectiveBooking}
-                    onSuccess={(updatedBooking) => {
-                      setState((prev) => ({
-                        ...prev,
-                        booking: updatedBooking,
-                      }));
-                      showToast('Đổi lịch đặt phòng thành công', 'success');
-                    }}
-                  />
 
                   <AlertDialog
                     open={isCancelDialogOpen}
@@ -690,6 +838,126 @@ export const BookingDetailPage: React.FC = () => {
                     </AlertDialogContent>
                   </AlertDialog>
                 </section>
+              )}
+
+              <RescheduleBookingDialog
+                isOpen={isRescheduleOpen}
+                onOpenChange={setIsRescheduleOpen}
+                booking={seriesRescheduleAnchor ?? effectiveBooking}
+                seriesId={effectiveSeriesId}
+                initialScope={rescheduleInitialScope}
+                allowSingleScope={
+                  rescheduleInitialScope !== 'series' ||
+                  seriesRescheduleAnchor === null ||
+                  seriesRescheduleAnchor.id === effectiveBooking.id
+                }
+                onSuccess={(updatedBooking) => {
+                  if (updatedBooking.id === effectiveBooking.id) {
+                    setState((prev) => ({
+                      ...prev,
+                      booking: updatedBooking,
+                    }));
+                  }
+                  if (effectiveSeriesId) fetchSeriesDetail();
+                  showToast('Đổi lịch đặt phòng thành công', 'success');
+                }}
+                onSeriesSuccess={(result) => {
+                  setSeriesDetail(result.series);
+                  const updatedCurrent = result.series.bookings.find(
+                    (b) => b.id === effectiveBooking.id,
+                  );
+                  if (updatedCurrent) {
+                    setState((prev) => ({ ...prev, booking: updatedCurrent }));
+                  }
+                  const msg = `Đã đổi lịch ${result.rescheduledBookings.length} buổi trong chuỗi.`;
+                  showToast(msg, 'success');
+                  setSeriesActionFeedback({
+                    type: 'success',
+                    message: msg,
+                    skippedBookings: result.skippedBookings,
+                  });
+                }}
+              />
+
+              {seriesActionFeedback && (
+                <Notice
+                  tone={seriesActionFeedback.type}
+                  role={seriesActionFeedback.type === 'error' ? 'alert' : 'status'}
+                  data-testid="series-action-feedback"
+                >
+                  <div className="grid gap-1">
+                    <p>{seriesActionFeedback.message}</p>
+                    {seriesActionFeedback.skippedBookings &&
+                      seriesActionFeedback.skippedBookings.length > 0 && (
+                        <ul className="list-disc pl-4 text-xs" data-testid="series-skipped-list">
+                          {seriesActionFeedback.skippedBookings.map((item) => (
+                            <li key={item.bookingId}>
+                              Buổi {item.seriesIndex ?? '?'} ({item.bookingCode}): {item.reason}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                  </div>
+                </Notice>
+              )}
+
+              {seriesDetail && (
+                <>
+                  <BookingSeriesCard
+                    mode="customer"
+                    series={seriesDetail}
+                    currentBookingId={effectiveBooking.id}
+                    isDownloadingIcs={isSeriesDownloading}
+                    isCancelling={isCancellingSeries}
+                    onDownloadIcs={handleDownloadSeriesIcs}
+                    onRescheduleSeries={() => {
+                      setRescheduleInitialScope('series');
+                      setIsRescheduleOpen(true);
+                    }}
+                    onCancelSeries={() => setShowCancelSeriesConfirm(true)}
+                  />
+
+                  <AlertDialog
+                    open={showCancelSeriesConfirm}
+                    onOpenChange={(open) => {
+                      if (!open && isCancellingSeries) return;
+                      setShowCancelSeriesConfirm(open);
+                    }}
+                  >
+                    <AlertDialogContent data-testid="cancel-series-confirm-box">
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Hủy các buổi còn lại trong chuỗi?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          Hệ thống sẽ hủy mọi buổi đang xác nhận còn cách giờ bắt đầu ít nhất 1 giờ.
+                          Các buổi đã qua hoặc còn dưới 1 giờ sẽ được giữ nguyên.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel
+                          variant="ghost"
+                          disabled={isCancellingSeries}
+                          data-testid="abort-cancel-series-btn"
+                        >
+                          Đóng
+                        </AlertDialogCancel>
+                        <AlertDialogAction
+                          variant="destructive"
+                          disabled={isCancellingSeries}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            void handleCancelSeries();
+                          }}
+                          data-testid="confirm-cancel-series-btn"
+                        >
+                          {isCancellingSeries && (
+                            <LoaderCircle aria-hidden="true" className="animate-spin" />
+                          )}
+                          {isCancellingSeries ? 'Đang hủy...' : 'Xác nhận hủy chuỗi'}
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                </>
               )}
 
               <nav className="flex flex-wrap gap-2 border-t pt-6" aria-label="Điều hướng đặt phòng">

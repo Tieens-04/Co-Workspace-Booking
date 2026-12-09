@@ -41,6 +41,9 @@ describe('EmailOutboxService (Unit — CWB-105 ICS metadata)', () => {
     sendBookingConfirmation: ReturnType<typeof vi.fn>;
     sendBookingRescheduled: ReturnType<typeof vi.fn>;
     sendBookingCancellation: ReturnType<typeof vi.fn>;
+    sendBookingSeriesConfirmation: ReturnType<typeof vi.fn>;
+    sendBookingSeriesRescheduled: ReturnType<typeof vi.fn>;
+    sendBookingSeriesCancellation: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(() => {
@@ -49,6 +52,9 @@ describe('EmailOutboxService (Unit — CWB-105 ICS metadata)', () => {
       sendBookingConfirmation: vi.fn().mockResolvedValue(true),
       sendBookingRescheduled: vi.fn().mockResolvedValue(true),
       sendBookingCancellation: vi.fn().mockResolvedValue(true),
+      sendBookingSeriesConfirmation: vi.fn().mockResolvedValue(true),
+      sendBookingSeriesRescheduled: vi.fn().mockResolvedValue(true),
+      sendBookingSeriesCancellation: vi.fn().mockResolvedValue(true),
     };
   });
 
@@ -145,6 +151,116 @@ describe('EmailOutboxService (Unit — CWB-105 ICS metadata)', () => {
       expect.objectContaining({
         bookingId,
         sequence: 3,
+        dtStamp: now,
+      }),
+    );
+  });
+
+  it('delivers BOOKING_SERIES_* emails and matches admin reschedule audit snapshot reason (CWB-107)', async () => {
+    const seriesId = '22222222-2222-4222-8222-222222222222';
+    const sStart = new Date('2026-10-16T02:00:00Z');
+    const sEnd = new Date('2026-10-16T04:00:00Z');
+    const makeSeriesRow = (
+      kind: EmailOutboxKind,
+      status: BookingStatus = BookingStatus.CONFIRMED,
+    ) => ({
+      id: `outbox-${kind}`,
+      kind,
+      bookingId: null,
+      seriesId,
+      userId: null,
+      eventKey: '',
+      status: 'QUEUED' as const,
+      attempts: 1,
+      lastError: null,
+      nextAttemptAt: new Date('2026-10-14T10:00:00Z'),
+      sentAt: null,
+      createdAt: new Date('2026-10-14T08:00:00Z'),
+      updatedAt: new Date('2026-10-14T08:00:00Z'),
+      user: null,
+      booking: null,
+      series: {
+        id: seriesId,
+        roomId: 'room-1',
+        intervalWeeks: 1,
+        requestedOccurrences: 2,
+        anchorStartTime: sStart,
+        anchorEndTime: sEnd,
+        room: { id: 'room-1', name: 'Room Alpha' },
+        user: { email: 'customer@example.com', fullName: 'Nguyen Van A', deletedAt: null },
+        bookings: [
+          {
+            id: 'b-1',
+            bookingCode: 'CS-20261016-AA11',
+            seriesIndex: 1,
+            roomId: 'room-1',
+            startTime: sStart,
+            endTime: sEnd,
+            totalAmount: new Prisma.Decimal('200000.00'),
+            status,
+            cancellationReason: status === BookingStatus.CANCELLED ? 'Đóng chuỗi' : null,
+            room: { id: 'room-1', name: 'Room Alpha' },
+          },
+        ],
+      },
+    });
+
+    const now = new Date('2026-10-14T08:00:00Z');
+
+    // Confirmation
+    const confDb = makeDb(makeSeriesRow('BOOKING_SERIES_CONFIRMATION') as never, 0);
+    await new EmailOutboxService(
+      notification as unknown as NotificationService,
+      confDb as never,
+    ).processDue(now);
+    expect(notification.sendBookingSeriesConfirmation).toHaveBeenCalledWith(
+      expect.objectContaining({ seriesId, sequence: 0, dtStamp: now }),
+    );
+
+    // Rescheduled with matching admin audit snapshot
+    const reschDb = makeDb(makeSeriesRow('BOOKING_SERIES_RESCHEDULED') as never, 1);
+    reschDb.auditEvent.findFirst.mockResolvedValue({
+      actorRole: 'ADMIN',
+      after: {
+        reason: 'Dời lịch bảo trì',
+        sessions: [
+          {
+            bookingCode: 'CS-20261016-AA11',
+            roomId: 'room-1',
+            startTime: sStart.toISOString(),
+            endTime: sEnd.toISOString(),
+          },
+        ],
+      },
+    });
+    await new EmailOutboxService(
+      notification as unknown as NotificationService,
+      reschDb as never,
+    ).processDue(now);
+    expect(notification.sendBookingSeriesRescheduled).toHaveBeenCalledWith(
+      expect.objectContaining({
+        seriesId,
+        sequence: 1,
+        reason: 'Dời lịch bảo trì',
+        dtStamp: now,
+      }),
+    );
+
+    // Cancellation
+    const cancelDb = makeDb(
+      makeSeriesRow('BOOKING_SERIES_CANCELLATION', BookingStatus.CANCELLED) as never,
+      1,
+    );
+    await new EmailOutboxService(
+      notification as unknown as NotificationService,
+      cancelDb as never,
+    ).processDue(now);
+    expect(notification.sendBookingSeriesCancellation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        seriesId,
+        allCancelled: true,
+        reason: 'Đóng chuỗi',
+        sequence: 2,
         dtStamp: now,
       }),
     );

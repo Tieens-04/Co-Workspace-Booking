@@ -1,7 +1,16 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Loader2, RotateCw } from 'lucide-react';
-import { BookingResult, RescheduleBookingPayload } from '../../types/booking';
-import { AdminBookingItem, AdminRescheduleBookingPayload } from '../../types/admin-booking';
+import {
+  BookingResult,
+  RescheduleBookingPayload,
+  RescheduleBookingSeriesResult,
+} from '../../types/booking';
+import {
+  AdminBookingItem,
+  AdminRescheduleBookingPayload,
+  AdminRescheduleBookingSeriesResult,
+} from '../../types/admin-booking';
+import { isBookingEligibleForSingleReschedule } from '../../utils/bookingSeries';
 import { RoomAvailabilitySlot, RoomListItem } from '../../types/room';
 import { bookingApi } from '../../services/booking.api';
 import { adminBookingApi } from '../../services/admin-booking.api';
@@ -44,15 +53,31 @@ export type RescheduleBookingDialogProps =
       isOpen: boolean;
       onOpenChange: (open: boolean) => void;
       booking: BookingResult;
+      seriesId?: string | null;
+      initialScope?: 'single' | 'series';
+      allowSingleScope?: boolean;
       onSuccess: (updatedBooking: BookingResult) => void;
+      onSeriesSuccess?: (result: RescheduleBookingSeriesResult) => void;
     }
   | {
       mode: 'admin';
       isOpen: boolean;
       onOpenChange: (open: boolean) => void;
       booking: AdminBookingItem | null;
+      seriesId?: string | null;
+      initialScope?: 'single' | 'series';
+      allowSingleScope?: boolean;
       onSuccess: (updatedBooking: AdminBookingItem) => void;
+      onSeriesSuccess?: (result: AdminRescheduleBookingSeriesResult) => void;
     };
+
+interface SeriesConflictItem {
+  seriesIndex: number;
+  bookingCode?: string;
+  startTime: string;
+  endTime: string;
+  reason: string;
+}
 
 interface ServerPriceMismatchDetails {
   previousTotal: string;
@@ -120,7 +145,12 @@ export const RescheduleBookingDialog: React.FC<RescheduleBookingDialogProps> = (
   const [note, setNote] = useState<string>(activeBooking?.note || '');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [seriesConflicts, setSeriesConflicts] = useState<SeriesConflictItem[]>([]);
   const [fetchedPriceByRoom, setFetchedPriceByRoom] = useState<Record<string, string>>({});
+  const effectiveSeriesId = props.seriesId ?? activeBooking?.seriesId ?? null;
+  const [rescheduleScope, setRescheduleScope] = useState<'single' | 'series'>(
+    effectiveSeriesId ? (props.initialScope ?? 'single') : 'single',
+  );
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const submittingRef = useRef<boolean>(false);
@@ -131,10 +161,21 @@ export const RescheduleBookingDialog: React.FC<RescheduleBookingDialogProps> = (
   const activeBookingRoomId = activeBooking?.room.id ?? '';
   const activeBookingRoomUnavailable = Boolean(activeBooking?.roomUnavailable);
   const activeBookingNote = activeBooking?.note || '';
+  const canRescheduleSingle =
+    (props.allowSingleScope ?? true) &&
+    (activeBooking
+      ? isBookingEligibleForSingleReschedule(activeBooking, isAdminMode ? 'admin' : 'customer')
+      : false);
+  const requestedInitialScope = effectiveSeriesId
+    ? canRescheduleSingle
+      ? (props.initialScope ?? 'single')
+      : 'series'
+    : 'single';
 
   useEffect(() => {
     if (isOpen && activeBookingId) {
       submittingRef.current = false;
+      setRescheduleScope(requestedInitialScope);
       setViewDate(initialDate);
       setSelectedRoomId(activeBookingRoomUnavailable ? '' : activeBookingRoomId);
       setAvailableRooms([]);
@@ -148,6 +189,7 @@ export const RescheduleBookingDialog: React.FC<RescheduleBookingDialogProps> = (
       setReasonError(null);
       setAckPriceDelta(false);
       setServerPriceMismatch(null);
+      setSeriesConflicts([]);
       setNote(activeBookingNote);
       setErrorMessage(null);
       setIsSubmitting(false);
@@ -157,6 +199,7 @@ export const RescheduleBookingDialog: React.FC<RescheduleBookingDialogProps> = (
       setRoomsStatus('idle');
       setRoomsError(null);
       setAvailableRooms([]);
+      setSeriesConflicts([]);
     }
   }, [
     isOpen,
@@ -166,6 +209,7 @@ export const RescheduleBookingDialog: React.FC<RescheduleBookingDialogProps> = (
     activeBookingRoomId,
     activeBookingRoomUnavailable,
     isRoomUnavailableCause,
+    requestedInitialScope,
   ]);
 
   useEffect(() => {
@@ -301,6 +345,7 @@ export const RescheduleBookingDialog: React.FC<RescheduleBookingDialogProps> = (
   const resetRangeSelectionEffects = () => {
     setAckPriceDelta(false);
     setServerPriceMismatch(null);
+    setSeriesConflicts([]);
     setErrorMessage(null);
   };
 
@@ -402,14 +447,16 @@ export const RescheduleBookingDialog: React.FC<RescheduleBookingDialogProps> = (
     : priceCalculation.difference;
   const requiresPaidDeltaConfirmation =
     isAdminMode &&
-    activeBooking?.paymentStatus === 'PAID' &&
     Boolean(selectedStartIso && selectedEndIso) &&
-    (effectiveDifference !== 0 || serverPriceMismatch !== null);
+    (serverPriceMismatch !== null ||
+      (activeBooking?.paymentStatus === 'PAID' && effectiveDifference !== 0));
 
   if (!activeBooking) return null;
 
+  const isSeriesScope = Boolean(effectiveSeriesId && rescheduleScope === 'series');
   const isScheduleUnchanged =
     isAdminMode &&
+    !isSeriesScope &&
     selectedRoomId !== '' &&
     selectedStartIso !== null &&
     selectedEndIso !== null &&
@@ -463,13 +510,57 @@ export const RescheduleBookingDialog: React.FC<RescheduleBookingDialogProps> = (
     setIsSubmitting(true);
     setErrorMessage(null);
     setReasonError(null);
+    setSeriesConflicts([]);
 
     abortControllerRef.current?.abort();
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
     try {
-      if (props.mode === 'admin') {
+      if (isSeriesScope && effectiveSeriesId) {
+        const oldVnDate = formatVnDate(new Date(activeBooking.startTime));
+        const dayOffset = Math.round(
+          (Date.parse(`${viewDate}T00:00:00Z`) - Date.parse(`${oldVnDate}T00:00:00Z`)) / 86_400_000,
+        );
+        const startTimeOfDay = formatVnTime(new Date(selectedStartIso));
+        const endTimeOfDay = formatVnTime(new Date(selectedEndIso));
+
+        if (props.mode === 'admin') {
+          const res = await adminBookingApi.rescheduleBookingSeries(
+            effectiveSeriesId,
+            {
+              dayOffset,
+              startTimeOfDay,
+              endTimeOfDay,
+              reason: reason.trim(),
+              note: note.trim() === '' ? null : note.trim(),
+              roomId: selectedRoomId,
+              ...(requiresPaidDeltaConfirmation ? { acknowledgePriceDelta: ackPriceDelta } : {}),
+            },
+            controller.signal,
+          );
+          if (res.data) {
+            props.onSeriesSuccess?.(res.data);
+            onOpenChange(false);
+          }
+        } else {
+          const res = await bookingApi.rescheduleBookingSeries(
+            effectiveSeriesId,
+            {
+              dayOffset,
+              startTimeOfDay,
+              endTimeOfDay,
+              note: note.trim() === '' ? null : note.trim(),
+              roomId: selectedRoomId,
+            },
+            controller.signal,
+          );
+          if (res.data) {
+            props.onSeriesSuccess?.(res.data);
+            onOpenChange(false);
+          }
+        }
+      } else if (props.mode === 'admin') {
         const payload: AdminRescheduleBookingPayload = {
           startTime: selectedStartIso,
           endTime: selectedEndIso,
@@ -507,7 +598,8 @@ export const RescheduleBookingDialog: React.FC<RescheduleBookingDialogProps> = (
     } catch (err: any) {
       if (controller.signal.aborted) return;
       const errorCode = err?.response?.data?.code;
-      const details = err?.response?.data?.details as ServerPriceMismatchDetails | undefined;
+      const details = err?.response?.data?.details as
+        (ServerPriceMismatchDetails & { conflicts?: SeriesConflictItem[] }) | undefined;
       if (
         isAdminMode &&
         errorCode === 'PAID_BOOKING_PRICE_MISMATCH' &&
@@ -517,6 +609,13 @@ export const RescheduleBookingDialog: React.FC<RescheduleBookingDialogProps> = (
       ) {
         setServerPriceMismatch(details);
         setAckPriceDelta(false);
+      }
+      if (
+        errorCode === 'SERIES_RESCHEDULE_CONFLICT' &&
+        Array.isArray(details?.conflicts) &&
+        details.conflicts.length > 0
+      ) {
+        setSeriesConflicts(details.conflicts);
       }
       const apiMessage =
         err?.response?.data?.message ||
@@ -557,11 +656,80 @@ export const RescheduleBookingDialog: React.FC<RescheduleBookingDialogProps> = (
 
         {errorMessage && (
           <Notice tone="error" data-testid="reschedule-error-notice">
-            {errorMessage}
+            <div className="grid gap-1.5">
+              <p>{errorMessage}</p>
+              {seriesConflicts.length > 0 && (
+                <ul className="list-disc pl-4 text-xs" data-testid="reschedule-series-conflicts">
+                  {seriesConflicts.map((c) => (
+                    <li key={`${c.seriesIndex}-${c.startTime}`}>
+                      Buổi {c.seriesIndex}
+                      {c.bookingCode ? ` (${c.bookingCode})` : ''}: {c.reason}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </Notice>
         )}
 
         <div className="grid gap-4 py-2">
+          {effectiveSeriesId && (
+            <div className="grid gap-2" data-testid="reschedule-scope-group">
+              <p className="text-sm font-medium text-foreground">Phạm vi áp dụng</p>
+              <div
+                className="grid gap-2 sm:grid-cols-2"
+                role="radiogroup"
+                aria-label="Phạm vi đổi lịch"
+              >
+                {canRescheduleSingle && (
+                  <label className="flex cursor-pointer items-start gap-2 rounded-lg border p-2.5 text-xs">
+                    <input
+                      type="radio"
+                      name="rescheduleScope"
+                      value="single"
+                      checked={rescheduleScope === 'single'}
+                      onChange={() => {
+                        setRescheduleScope('single');
+                        resetRangeSelectionEffects();
+                      }}
+                      disabled={isSubmitting}
+                      data-testid="reschedule-scope-single"
+                      className="mt-0.5 accent-primary"
+                    />
+                    <span>
+                      <strong className="block text-foreground">Chỉ buổi này</strong>
+                      <span className="text-muted-foreground">
+                        Chỉ dời đơn {activeBooking.bookingCode}, các buổi khác giữ nguyên.
+                      </span>
+                    </span>
+                  </label>
+                )}
+                <label className="flex cursor-pointer items-start gap-2 rounded-lg border p-2.5 text-xs">
+                  <input
+                    type="radio"
+                    name="rescheduleScope"
+                    value="series"
+                    checked={rescheduleScope === 'series'}
+                    onChange={() => {
+                      setRescheduleScope('series');
+                      resetRangeSelectionEffects();
+                    }}
+                    disabled={isSubmitting}
+                    data-testid="reschedule-scope-series"
+                    className="mt-0.5 accent-primary"
+                  />
+                  <span>
+                    <strong className="block text-foreground">
+                      Các buổi sắp tới đủ điều kiện trong chuỗi
+                    </strong>
+                    <span className="text-muted-foreground">
+                      Dịch cùng số ngày &amp; áp dụng khung giờ, phòng mới cho toàn chuỗi còn lại.
+                    </span>
+                  </span>
+                </label>
+              </div>
+            </div>
+          )}
           {/* Current schedule info */}
           <div className="rounded-lg border bg-muted/40 p-3 text-sm">
             <p className="font-medium text-foreground">Lịch hiện tại:</p>

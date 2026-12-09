@@ -121,6 +121,9 @@ export class Scenario {
       await this.db.booking.deleteMany({
         where: { OR: [{ roomId: { in: roomIds } }, { userId: { in: userIds } }] },
       });
+      await this.db.bookingSeries.deleteMany({
+        where: { OR: [{ roomId: { in: roomIds } }, { userId: { in: userIds } }] },
+      });
       await this.db.room.deleteMany({ where: { id: { in: roomIds } } });
       await this.db.user.deleteMany({
         where: { OR: [{ id: { in: userIds } }, { email: { in: this.registeredEmails } }] },

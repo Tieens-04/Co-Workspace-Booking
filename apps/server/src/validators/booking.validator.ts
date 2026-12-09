@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { positiveIntSchema, MYSQL_INT_MAX } from './room.validator.js';
 import { BOOKING_HISTORY_VIEWS } from '../types/booking.type.js';
+import {
+  SERIES_CONFLICT_MODES,
+  SERIES_MAX_OCCURRENCES,
+  SERIES_MIN_OCCURRENCES,
+  SeriesIntervalWeeks,
+} from '../utils/booking-series.util.js';
 
 const noteSchema = z
   .union([z.string().trim().max(500, 'Ghi chú không được vượt quá 500 ký tự'), z.null()])
@@ -98,3 +104,91 @@ export const rescheduleBookingBodySchema = z
   .strict();
 
 export type RescheduleBookingBodyInput = z.infer<typeof rescheduleBookingBodySchema>;
+
+export const intervalWeeksSchema = z
+  .number({ message: 'Tần suất lặp phải là 1 hoặc 2 tuần' })
+  .int('Tần suất lặp phải là số nguyên')
+  .refine((v): v is SeriesIntervalWeeks => v === 1 || v === 2, {
+    message: 'Tần suất lặp chỉ hỗ trợ hằng tuần (1) hoặc mỗi 2 tuần (2)',
+  });
+
+export const occurrencesSchema = z
+  .number({ message: 'Số buổi đặt định kỳ phải từ 2 đến 8 buổi' })
+  .int('Số buổi phải là số nguyên')
+  .min(SERIES_MIN_OCCURRENCES, `Chuỗi đặt định kỳ phải có ít nhất ${SERIES_MIN_OCCURRENCES} buổi`)
+  .max(SERIES_MAX_OCCURRENCES, `Chuỗi đặt định kỳ tối đa ${SERIES_MAX_OCCURRENCES} buổi`);
+
+export const conflictModeSchema = z.enum(SERIES_CONFLICT_MODES).default('ALL_OR_NOTHING');
+
+export const timeOfDaySchema = (label: string) =>
+  z
+    .string({ message: `${label} không được để trống` })
+    .regex(/^([01]\d|2[0-3]):(00|30)$/, `${label} phải có định dạng HH:mm theo mốc 30 phút`);
+
+export const dayOffsetSchema = z
+  .number({ message: 'Số ngày dịch chuyển không hợp lệ' })
+  .int('Số ngày dịch chuyển phải là số nguyên')
+  .min(-30, 'Chỉ được dịch chuyển tối đa ±30 ngày')
+  .max(30, 'Chỉ được dịch chuyển tối đa ±30 ngày')
+  .default(0);
+
+export const previewBookingSeriesSchema = z
+  .object({
+    roomId: z.string().uuid('ID phòng không đúng định dạng UUID'),
+    startTime: z.string().datetime({
+      offset: true,
+      message: 'Thời gian bắt đầu không đúng định dạng ISO 8601',
+    }),
+    endTime: z.string().datetime({
+      offset: true,
+      message: 'Thời gian kết thúc không đúng định dạng ISO 8601',
+    }),
+    intervalWeeks: intervalWeeksSchema,
+    occurrences: occurrencesSchema,
+  })
+  .strict();
+
+export type PreviewBookingSeriesInput = z.infer<typeof previewBookingSeriesSchema>;
+
+export const createBookingSeriesSchema = z
+  .object({
+    roomId: z.string().uuid('ID phòng không đúng định dạng UUID'),
+    startTime: z.string().datetime({
+      offset: true,
+      message: 'Thời gian bắt đầu không đúng định dạng ISO 8601',
+    }),
+    endTime: z.string().datetime({
+      offset: true,
+      message: 'Thời gian kết thúc không đúng định dạng ISO 8601',
+    }),
+    intervalWeeks: intervalWeeksSchema,
+    occurrences: occurrencesSchema,
+    conflictMode: conflictModeSchema,
+    note: noteSchema.default(null),
+  })
+  .strict();
+
+export type CreateBookingSeriesInput = z.infer<typeof createBookingSeriesSchema>;
+
+export const bookingSeriesParamsSchema = z
+  .object({
+    seriesId: z.string().uuid('ID chuỗi đặt phòng không đúng định dạng UUID'),
+  })
+  .strict();
+
+export type BookingSeriesParamsInput = z.infer<typeof bookingSeriesParamsSchema>;
+
+export const bookingSeriesEmptyQuerySchema = z.object({}).strict();
+export const bookingSeriesEmptyBodySchema = z.object({}).strict();
+
+export const rescheduleBookingSeriesBodySchema = z
+  .object({
+    dayOffset: dayOffsetSchema,
+    startTimeOfDay: timeOfDaySchema('Giờ bắt đầu'),
+    endTimeOfDay: timeOfDaySchema('Giờ kết thúc'),
+    roomId: z.string().uuid('ID phòng không đúng định dạng UUID').optional(),
+    note: noteSchema.optional(),
+  })
+  .strict();
+
+export type RescheduleBookingSeriesBodyInput = z.infer<typeof rescheduleBookingSeriesBodySchema>;

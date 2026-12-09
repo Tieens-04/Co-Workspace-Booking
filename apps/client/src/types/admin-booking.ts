@@ -1,5 +1,11 @@
 import { ApiResponse, PaginationMeta } from './room';
-import type { BookingRoomUnavailableCause } from './booking';
+import type {
+  BookingRoomUnavailableCause,
+  BookingSeriesSummary,
+  SeriesConflictMode,
+  SeriesIntervalWeeks,
+  SeriesSkippedBooking,
+} from './booking';
 
 export type AdminCustomerKind = 'USER' | 'GUEST';
 
@@ -33,7 +39,76 @@ export interface AdminBookingItem {
   roomUnavailable?: boolean;
   roomUnavailableReason?: string | null;
   roomUnavailableCause?: BookingRoomUnavailableCause | null;
+  seriesId?: string | null;
+  seriesIndex?: number | null;
+  seriesCount?: number | null;
+  seriesIntervalWeeks?: number | null;
   customer: AdminBookingCustomer;
+}
+
+export interface CreateAdminCustomerBookingSeriesPayload {
+  customerId: string;
+  roomId: string;
+  startTime: string;
+  endTime: string;
+  intervalWeeks: SeriesIntervalWeeks;
+  occurrences: number;
+  conflictMode: SeriesConflictMode;
+  note?: string | null;
+}
+
+export interface CreateAdminGuestBookingSeriesPayload {
+  roomId: string;
+  startTime: string;
+  endTime: string;
+  guestName: string;
+  guestPhone: string;
+  intervalWeeks: SeriesIntervalWeeks;
+  occurrences: number;
+  conflictMode: SeriesConflictMode;
+  note?: string | null;
+}
+
+export interface AdminBookingSeriesDetail {
+  id: string;
+  room: {
+    id: string;
+    name: string;
+  };
+  intervalWeeks: number;
+  requestedOccurrences: number;
+  anchorStartTime: string;
+  anchorEndTime: string;
+  createdAt: string;
+  customer: AdminBookingCustomer;
+  bookings: AdminBookingItem[];
+  summary: BookingSeriesSummary;
+}
+
+export interface AdminCancelBookingSeriesPayload {
+  reason: string;
+}
+
+export interface AdminCancelBookingSeriesResult {
+  series: AdminBookingSeriesDetail;
+  cancelledBookings: AdminBookingItem[];
+  skippedBookings: SeriesSkippedBooking[];
+}
+
+export interface AdminRescheduleBookingSeriesPayload {
+  dayOffset: number;
+  startTimeOfDay: string;
+  endTimeOfDay: string;
+  roomId?: string;
+  reason: string;
+  note?: string | null;
+  acknowledgePriceDelta?: boolean;
+}
+
+export interface AdminRescheduleBookingSeriesResult {
+  series: AdminBookingSeriesDetail;
+  rescheduledBookings: AdminBookingItem[];
+  skippedBookings: SeriesSkippedBooking[];
 }
 
 export const ADMIN_BOOKING_STATUSES = ['CONFIRMED', 'COMPLETED', 'CANCELLED', 'NO_SHOW'] as const;
@@ -146,3 +221,7 @@ export interface RefundBookingPayload {
 }
 
 export type AdminRefundBookingApiResponse = ApiResponse<AdminBookingItem>;
+export type AdminBookingSeriesApiResponse = ApiResponse<AdminBookingSeriesDetail>;
+export type AdminCancelBookingSeriesApiResponse = ApiResponse<AdminCancelBookingSeriesResult>;
+export type AdminRescheduleBookingSeriesApiResponse =
+  ApiResponse<AdminRescheduleBookingSeriesResult>;

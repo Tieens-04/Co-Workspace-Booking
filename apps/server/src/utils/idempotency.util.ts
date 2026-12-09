@@ -48,6 +48,33 @@ export function hashBookingIntent(intent: {
   return createHash('sha256').update(JSON.stringify(normalized), 'utf8').digest('hex');
 }
 
+export function hashBookingSeriesIntent(intent: {
+  roomId: string;
+  startTime: string;
+  endTime: string;
+  intervalWeeks: number;
+  occurrences: number;
+  conflictMode?: string;
+  note?: string | null;
+  customerId?: string | null;
+  guestName?: string | null;
+  guestPhone?: string | null;
+}): string {
+  const normalized = {
+    roomId: intent.roomId,
+    startTime: new Date(intent.startTime).toISOString(),
+    endTime: new Date(intent.endTime).toISOString(),
+    intervalWeeks: intent.intervalWeeks,
+    occurrences: intent.occurrences,
+    conflictMode: intent.conflictMode ?? 'ALL_OR_NOTHING',
+    note: intent.note?.trim() || null,
+    customerId: intent.customerId ?? null,
+    guestName: intent.guestName?.trim() || null,
+    guestPhone: intent.guestPhone?.trim() || null,
+  };
+  return createHash('sha256').update(JSON.stringify(normalized), 'utf8').digest('hex');
+}
+
 export const idempotencyKeyReused = () =>
   new AppError(
     'IDEMPOTENCY_KEY_REUSED',

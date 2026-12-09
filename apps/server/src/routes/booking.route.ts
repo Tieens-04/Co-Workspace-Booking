@@ -4,6 +4,12 @@ import { vnpayController } from '../controllers/vnpay.controller.js';
 import { validateBody, validateQuery, validateParams } from '../middlewares/validate.middleware.js';
 import {
   createBookingSchema,
+  createBookingSeriesSchema,
+  previewBookingSeriesSchema,
+  bookingSeriesParamsSchema,
+  bookingSeriesEmptyQuerySchema,
+  bookingSeriesEmptyBodySchema,
+  rescheduleBookingSeriesBodySchema,
   getBookingsQuerySchema,
   getBookingByIdParamsSchema,
   getBookingByIdQuerySchema,
@@ -23,6 +29,45 @@ import {
 const router = Router();
 
 router.get('/', validateQuery(getBookingsQuerySchema), bookingController.getBookings);
+// Recurring series routes MUST stay mounted ahead of /:id so "series" is never captured as :id.
+router.post(
+  '/series/preview',
+  validateBody(previewBookingSeriesSchema),
+  bookingController.previewBookingSeries,
+);
+router.post(
+  '/series',
+  createBookingRateLimiter,
+  validateBody(createBookingSeriesSchema),
+  bookingController.createBookingSeries,
+);
+router.get(
+  '/series/:seriesId/calendar.ics',
+  validateParams(bookingSeriesParamsSchema),
+  validateQuery(bookingSeriesEmptyQuerySchema),
+  bookingController.getBookingSeriesCalendarIcs,
+);
+router.get(
+  '/series/:seriesId',
+  validateParams(bookingSeriesParamsSchema),
+  validateQuery(bookingSeriesEmptyQuerySchema),
+  bookingController.getBookingSeriesById,
+);
+router.patch(
+  '/series/:seriesId',
+  createBookingRateLimiter,
+  validateParams(bookingSeriesParamsSchema),
+  validateQuery(bookingSeriesEmptyQuerySchema),
+  validateBody(rescheduleBookingSeriesBodySchema),
+  bookingController.rescheduleBookingSeries,
+);
+router.patch(
+  '/series/:seriesId/cancel',
+  validateParams(bookingSeriesParamsSchema),
+  validateQuery(bookingSeriesEmptyQuerySchema),
+  validateBody(bookingSeriesEmptyBodySchema),
+  bookingController.cancelBookingSeries,
+);
 router.get(
   '/:id/calendar.ics',
   validateParams(getBookingByIdParamsSchema),

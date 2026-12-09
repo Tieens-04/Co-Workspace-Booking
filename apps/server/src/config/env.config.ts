@@ -80,6 +80,17 @@ if (
   throw new Error('BOOKING_MAX_ACTIVE_PER_CUSTOMER must be an integer between 1 and 100.');
 }
 
+// CWB-107: active recurring booking series one customer may hold at once (admin guest bookings exempt).
+const rawMaxActiveSeries = process.env.BOOKING_MAX_ACTIVE_SERIES_PER_CUSTOMER?.trim();
+const bookingMaxActiveSeriesPerCustomer = rawMaxActiveSeries ? Number(rawMaxActiveSeries) : 2;
+if (
+  !Number.isInteger(bookingMaxActiveSeriesPerCustomer) ||
+  bookingMaxActiveSeriesPerCustomer < 1 ||
+  bookingMaxActiveSeriesPerCustomer > 50
+) {
+  throw new Error('BOOKING_MAX_ACTIVE_SERIES_PER_CUSTOMER must be an integer between 1 and 50.');
+}
+
 // CWB-80: reminder email this many hours before a booking starts.
 const rawReminderHours = process.env.BOOKING_REMINDER_HOURS?.trim();
 const bookingReminderHours = rawReminderHours ? Number(rawReminderHours) : 2;
@@ -119,6 +130,7 @@ export const ENV = {
   SHUTDOWN_TIMEOUT_MS: shutdownTimeoutMs,
   BOOKING_MAX_ADVANCE_DAYS: bookingMaxAdvanceDays,
   BOOKING_MAX_ACTIVE_PER_CUSTOMER: bookingMaxActivePerCustomer,
+  BOOKING_MAX_ACTIVE_SERIES_PER_CUSTOMER: bookingMaxActiveSeriesPerCustomer,
   BOOKING_REMINDER_HOURS: bookingReminderHours,
   CLOUDINARY_CLOUD_NAME: cloudinaryCloudName,
   CLOUDINARY_API_KEY: cloudinaryApiKey,

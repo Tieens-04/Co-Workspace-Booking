@@ -21,6 +21,10 @@ export const AUDIT_ACTIONS = [
   'BOOKING_COMPLETED',
   'BOOKING_MARKED_NO_SHOW',
   'BOOKING_REFUNDED',
+  'BOOKING_SERIES_CREATED_BY_ADMIN',
+  'BOOKING_SERIES_GUEST_CREATED',
+  'BOOKING_SERIES_CANCELLED_BY_ADMIN',
+  'BOOKING_SERIES_RESCHEDULED',
   'ROOM_STATUS_CHANGED',
   'USER_LOCKED',
   'USER_UNLOCKED',
@@ -29,7 +33,7 @@ export const AUDIT_ACTIONS = [
   'CLOSURE_DELETED',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
-export const AUDIT_ENTITY_TYPES = ['BOOKING', 'ROOM', 'USER', 'CLOSURE'] as const;
+export const AUDIT_ENTITY_TYPES = ['BOOKING', 'BOOKING_SERIES', 'ROOM', 'USER', 'CLOSURE'] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
 export interface AuditEventInput {
@@ -117,6 +121,22 @@ export async function countBookingReschedules(
       entityType: 'BOOKING',
       entityId: bookingId,
       action: 'BOOKING_RESCHEDULED',
+    },
+  });
+}
+
+export async function countBookingSeriesReschedules(
+  seriesId: string | null | undefined,
+  db: AuditEventCountClient = prisma,
+): Promise<number> {
+  if (!seriesId || typeof db.auditEvent?.count !== 'function') {
+    return 0;
+  }
+  return db.auditEvent.count({
+    where: {
+      entityType: 'BOOKING_SERIES',
+      entityId: seriesId,
+      action: 'BOOKING_SERIES_RESCHEDULED',
     },
   });
 }

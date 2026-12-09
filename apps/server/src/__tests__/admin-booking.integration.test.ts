@@ -60,6 +60,10 @@ describe('Admin Booking Management & Guest Booking Integration Tests (Real MySQL
       'roomUnavailable',
       'roomUnavailableReason',
       'roomUnavailableCause',
+      'seriesId',
+      'seriesIndex',
+      'seriesCount',
+      'seriesIntervalWeeks',
     ];
     expect(Object.keys(booking).every((key) => allowed.includes(key))).toBe(true);
     const room = booking.room as Record<string, unknown>;

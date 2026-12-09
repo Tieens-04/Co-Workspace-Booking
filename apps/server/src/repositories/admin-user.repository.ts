@@ -94,14 +94,14 @@ export class AdminUserRepository {
     return [total, records.map((r) => toAdminUser(r, stats.get(r.id)))];
   }
 
-  /** Booking counters for one page of accounts (lazy no-show pass + three grouped queries, bounded by page size). */
+  /** Booking counters for one page of accounts (lazy no-show pass + four grouped queries, bounded by page size). */
   private async bookingStats(userIds: string[], now: Date): Promise<Map<string, BookingStats>> {
     const result = new Map<string, BookingStats>();
     if (userIds.length === 0) return result;
 
     await this.bookingRepo.evaluateNoShowBookings(now, undefined, undefined, { userIds });
 
-    const [all, noShows, upcoming] = await Promise.all([
+    const [all, noShows, upcomingSingles, upcomingSeries] = await Promise.all([
       prisma.booking.groupBy({
         by: ['userId'],
         where: { userId: { in: userIds } },
@@ -117,10 +117,21 @@ export class AdminUserRepository {
         by: ['userId'],
         where: {
           userId: { in: userIds },
+          seriesId: null,
           status: BookingStatus.CONFIRMED,
           startTime: { gte: now },
         },
         _count: { _all: true },
+      }),
+      prisma.booking.findMany({
+        where: {
+          userId: { in: userIds },
+          seriesId: { not: null },
+          status: BookingStatus.CONFIRMED,
+          startTime: { gte: now },
+        },
+        distinct: ['userId', 'seriesId'],
+        select: { userId: true },
       }),
     ]);
 
@@ -135,7 +146,10 @@ export class AdminUserRepository {
       stats.lastBookingAt = row._max.createdAt;
     }
     for (const row of noShows) entry(row.userId).noShowCount = row._count._all;
-    for (const row of upcoming) entry(row.userId).upcomingBookingCount = row._count._all;
+    for (const row of upcomingSingles) entry(row.userId).upcomingBookingCount = row._count._all;
+    for (const row of upcomingSeries) {
+      if (row.userId) entry(row.userId).upcomingBookingCount += 1;
+    }
     return result;
   }
 
@@ -236,10 +250,7 @@ export class AdminUserRepository {
 
     const stats = (await this.bookingStats([input.userId], input.now)).get(input.userId);
     return {
-      user: toAdminUser(updated, {
-        ...(stats ?? emptyStats),
-        ...(input.status === 'LOCKED' ? { upcomingBookingCount: affectedBookings.length } : {}),
-      }),
+      user: toAdminUser(updated, stats ?? emptyStats),
       affectedBookings,
     };
   }

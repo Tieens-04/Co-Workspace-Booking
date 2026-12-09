@@ -501,6 +501,7 @@ describe('Critical Booking Regression & Edge-Case Unit Tests (CWB-28)', () => {
       expect(mockTx.booking.count).toHaveBeenCalledWith({
         where: {
           userId: customerSub,
+          seriesId: null,
           status: BookingStatus.CONFIRMED,
           startTime: { gte: expect.any(Date) },
         },

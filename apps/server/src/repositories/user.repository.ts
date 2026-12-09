@@ -151,7 +151,10 @@ export class UserRepository {
       await tx.emailVerificationToken.deleteMany({ where: { userId: id } });
       // Nothing queued for this person may still go out; delivered history is kept.
       await tx.emailOutbox.updateMany({
-        where: { status: 'QUEUED', OR: [{ userId: id }, { booking: { userId: id } }] },
+        where: {
+          status: 'QUEUED',
+          OR: [{ userId: id }, { booking: { userId: id } }, { series: { userId: id } }],
+        },
         data: { status: 'SKIPPED', lastError: 'ACCOUNT_DELETED' },
       });
       return { status: 'ANONYMIZED' };

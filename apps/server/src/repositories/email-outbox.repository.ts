@@ -14,6 +14,46 @@ export async function enqueueBookingEmail(
   await tx.emailOutbox.createMany({ data: [{ kind, bookingId }], skipDuplicates: true });
 }
 
+export async function enqueueBookingSeriesEmail(
+  tx: Prisma.TransactionClient,
+  kind:
+    'BOOKING_SERIES_CONFIRMATION' | 'BOOKING_SERIES_CANCELLATION' | 'BOOKING_SERIES_RESCHEDULED',
+  seriesId: string,
+  now: Date,
+): Promise<void> {
+  if (kind === 'BOOKING_SERIES_CONFIRMATION') {
+    await tx.emailOutbox.createMany({ data: [{ kind, seriesId }], skipDuplicates: true });
+    return;
+  }
+
+  await tx.emailOutbox.upsert({
+    where: {
+      kind_seriesId_eventKey: {
+        kind,
+        seriesId,
+        eventKey: '',
+      },
+    },
+    create: {
+      kind,
+      seriesId,
+      eventKey: '',
+      status: 'QUEUED',
+      attempts: 0,
+      nextAttemptAt: now,
+      lastError: null,
+      sentAt: null,
+    },
+    update: {
+      status: 'QUEUED',
+      attempts: 0,
+      nextAttemptAt: now,
+      lastError: null,
+      sentAt: null,
+    },
+  });
+}
+
 export async function enqueueBookingUnavailableEmails(
   tx: Prisma.TransactionClient,
   bookingIds: readonly string[],
