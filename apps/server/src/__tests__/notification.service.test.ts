@@ -551,4 +551,114 @@ describe('NotificationService (Unit)', () => {
       expect(errSpy).toHaveBeenCalled();
     });
   });
+
+  describe('Booking Series Summary Emails & ICS (CWB-107)', () => {
+    const contact = {
+      address: '123 Nguyễn Huệ, Quận 1',
+      hotline: '028 3822 8899',
+      email: 'desk@cospace.example',
+      mapsUrl: null,
+    };
+
+    const baseSeriesPayload = {
+      seriesId: '22222222-2222-4222-8222-222222222222',
+      recipientEmail: 'customer@example.com',
+      customerName: 'Nguyen Van A',
+      roomId: 'room-1',
+      roomName: 'Phòng Định Kỳ Alpha',
+      intervalWeeks: 1,
+      requestedOccurrences: 3,
+      anchorStartTime: new Date('2026-12-15T02:00:00Z'),
+      anchorEndTime: new Date('2026-12-15T04:00:00Z'),
+      dtStamp: new Date('2026-12-14T00:00:00Z'),
+      sessions: [
+        {
+          bookingId: 'b1',
+          bookingCode: 'CS-20261215-AA11',
+          seriesIndex: 1,
+          roomId: 'room-1',
+          roomName: 'Phòng Định Kỳ Alpha',
+          startTime: new Date('2026-12-15T02:00:00Z'),
+          endTime: new Date('2026-12-15T04:00:00Z'),
+          status: 'CONFIRMED' as const,
+          totalAmount: '100000.15',
+        },
+        {
+          bookingId: 'b2',
+          bookingCode: 'CS-20261222-BB22',
+          seriesIndex: 2,
+          roomId: 'room-1',
+          roomName: 'Phòng Định Kỳ Alpha',
+          startTime: new Date('2026-12-22T02:00:00Z'),
+          endTime: new Date('2026-12-22T04:00:00Z'),
+          status: 'CANCELLED' as const,
+          totalAmount: '999999.00',
+        },
+        {
+          bookingId: 'b3',
+          bookingCode: 'CS-20261229-CC33',
+          seriesIndex: 3,
+          roomId: 'room-1',
+          roomName: 'Phòng Định Kỳ Alpha',
+          startTime: new Date('2026-12-29T02:00:00Z'),
+          endTime: new Date('2026-12-29T04:00:00Z'),
+          status: 'CONFIRMED' as const,
+          totalAmount: '200000.25',
+        },
+      ],
+    };
+
+    it('sends series confirmation, reschedule, and cancellation with Decimal total and RRULE/EXDATE/CANCEL ICS', async () => {
+      const service = new NotificationService(
+        { smtpUser: 'test-user', smtpPass: 'test-pass' },
+        contact,
+      );
+
+      const cOk = await service.sendBookingSeriesConfirmation({
+        ...baseSeriesPayload,
+        sequence: 0,
+      });
+      const rOk = await service.sendBookingSeriesRescheduled({
+        ...baseSeriesPayload,
+        sequence: 1,
+        reason: 'Chuyển lịch họp',
+      });
+      const xOk = await service.sendBookingSeriesCancellation({
+        ...baseSeriesPayload,
+        sequence: 2,
+        allCancelled: true,
+        reason: 'Kết thúc dự án',
+      });
+
+      expect(cOk).toBe(true);
+      expect(rOk).toBe(true);
+      expect(xOk).toBe(true);
+      expect(mockSendMail).toHaveBeenCalledTimes(3);
+
+      const [confirmMail, rescheduleMail, cancelMail] = mockSendMail.mock.calls.map(([m]) => m);
+      // 100000.15 + 200000.25 = 300000.40 (cancelled b2 excluded, decimal preserved)
+      expect(confirmMail.text).toContain('300.000');
+      expect(confirmMail.icalEvent).toMatchObject({ method: 'REQUEST' });
+      expect(confirmMail.icalEvent.content).toContain('RRULE:FREQ=WEEKLY;INTERVAL=1;COUNT=3');
+      expect(confirmMail.icalEvent.content).toContain('EXDATE;TZID=Asia/Ho_Chi_Minh:');
+
+      expect(rescheduleMail.html).toContain('Chuyển lịch họp');
+      expect(rescheduleMail.icalEvent).toMatchObject({ method: 'REQUEST' });
+
+      expect(cancelMail.html).toContain('Kết thúc dự án');
+      expect(cancelMail.icalEvent).toMatchObject({ method: 'CANCEL' });
+      expect(cancelMail.icalEvent.content).toContain('STATUS:CANCELLED');
+    });
+
+    it('returns false safely when SMTP fails on series email without throwing', async () => {
+      mockSendMail.mockRejectedValueOnce(new Error('SMTP error'));
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const service = new NotificationService(
+        { smtpUser: 'test-user', smtpPass: 'test-pass' },
+        contact,
+      );
+      const ok = await service.sendBookingSeriesConfirmation({ ...baseSeriesPayload, sequence: 0 });
+      expect(ok).toBe(false);
+    });
+  });
 });

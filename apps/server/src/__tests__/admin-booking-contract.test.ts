@@ -26,6 +26,9 @@ function fixture(): AdminBookingReadRecord {
     cancelledBy: null,
     refundedAmount: new Prisma.Decimal('0.00'),
     refunds: [],
+    seriesId: null,
+    seriesIndex: null,
+    series: null,
     guestName: null,
     guestPhone: null,
     user: {
@@ -81,6 +84,10 @@ describe('Public admin booking customer contract (CWB-46)', () => {
         'roomUnavailable',
         'roomUnavailableReason',
         'roomUnavailableCause',
+        'seriesId',
+        'seriesIndex',
+        'seriesCount',
+        'seriesIntervalWeeks',
       ].sort(),
     );
     expect(dto.totalAmount).toBe('400.00');

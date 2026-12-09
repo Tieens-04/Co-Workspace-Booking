@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildBookingIcs,
+  buildBookingSeriesIcs,
   escapeIcsParamValue,
   escapeIcsText,
   foldIcsLine,
@@ -176,6 +177,105 @@ describe('ics.util (RFC 5545 / RFC 5546)', () => {
           sequence: 0,
         }),
       ).toThrow('Invalid ICS time range');
+    });
+  });
+
+  describe('buildBookingSeriesIcs', () => {
+    const seriesBase = {
+      seriesId: '22222222-2222-4222-8222-222222222222',
+      roomId: 'room-a',
+      roomName: 'Phòng Định Kỳ Alpha',
+      intervalWeeks: 1,
+      requestedOccurrences: 4,
+      anchorStartTime: new Date('2026-12-15T02:00:00.000Z'), // 09:00 VN
+      anchorEndTime: new Date('2026-12-15T04:00:00.000Z'), // 11:00 VN
+      address: 'Tầng 3, 123 Nguyễn Huệ',
+      dtStamp: new Date('2026-12-14T00:00:00.000Z'),
+    };
+
+    it('emits RRULE, EXDATE for skipped/cancelled occurrences, and RECURRENCE-ID override for moved session', () => {
+      const ics = buildBookingSeriesIcs({
+        ...seriesBase,
+        method: 'REQUEST',
+        sequence: 1,
+        organizerEmail: 'support@co-space.local',
+        attendeeEmail: 'khach@example.com',
+        attendeeName: 'Khách Hàng',
+        sessions: [
+          {
+            bookingId: 'b1',
+            bookingCode: 'CS-20261215-AA11',
+            seriesIndex: 1,
+            roomId: 'room-a',
+            roomName: 'Phòng Định Kỳ Alpha',
+            startTime: new Date('2026-12-15T02:00:00.000Z'),
+            endTime: new Date('2026-12-15T04:00:00.000Z'),
+            status: 'CONFIRMED',
+          },
+          // seriesIndex 2 omitted (skipped conflict) -> EXDATE 20261222T090000
+          {
+            bookingId: 'b3',
+            bookingCode: 'CS-20261229-CC33',
+            seriesIndex: 3,
+            roomId: 'room-b',
+            roomName: 'Phòng Beta',
+            startTime: new Date('2026-12-29T03:00:00.000Z'), // moved to 10:00-12:00 VN
+            endTime: new Date('2026-12-29T05:00:00.000Z'),
+            status: 'CONFIRMED',
+          },
+          {
+            bookingId: 'b4',
+            bookingCode: 'CS-20270105-DD44',
+            seriesIndex: 4,
+            roomId: 'room-a',
+            roomName: 'Phòng Định Kỳ Alpha',
+            startTime: new Date('2027-01-05T02:00:00.000Z'),
+            endTime: new Date('2027-01-05T04:00:00.000Z'),
+            status: 'CANCELLED', // cancelled -> EXDATE 20270105T090000
+          },
+        ],
+      });
+
+      const rawLines = ics.split('\r\n').slice(0, -1);
+      for (const raw of rawLines) {
+        expect(Buffer.byteLength(raw, 'utf8')).toBeLessThanOrEqual(75);
+      }
+
+      const lines = unfoldIcsLines(ics);
+      expect(lines).toContain('METHOD:REQUEST');
+      expect(lines).toContain(
+        'UID:booking-series-22222222-2222-4222-8222-222222222222@co-space.local',
+      );
+      expect(lines).toContain('RRULE:FREQ=WEEKLY;INTERVAL=1;COUNT=4');
+      expect(lines).toContain('EXDATE;TZID=Asia/Ho_Chi_Minh:20261222T090000,20270105T090000');
+      expect(lines).toContain('RECURRENCE-ID;TZID=Asia/Ho_Chi_Minh:20261229T090000');
+      expect(lines).toContain('DTSTART;TZID=Asia/Ho_Chi_Minh:20261229T100000');
+      expect(lines).toContain('SUMMARY:[Co-Space] Phòng Beta (CS-20261229-CC33)');
+    });
+
+    it('emits METHOD:CANCEL and STATUS:CANCELLED when entire series is cancelled', () => {
+      const ics = buildBookingSeriesIcs({
+        ...seriesBase,
+        method: 'CANCEL',
+        sequence: 2,
+        sessions: [
+          {
+            bookingId: 'b1',
+            bookingCode: 'CS-20261215-AA11',
+            seriesIndex: 1,
+            roomId: 'room-a',
+            roomName: 'Phòng Định Kỳ Alpha',
+            startTime: new Date('2026-12-15T02:00:00.000Z'),
+            endTime: new Date('2026-12-15T04:00:00.000Z'),
+            status: 'CANCELLED',
+          },
+        ],
+      });
+
+      const lines = unfoldIcsLines(ics);
+      expect(lines).toContain('METHOD:CANCEL');
+      expect(lines).toContain('STATUS:CANCELLED');
+      expect(lines.some((l) => l.startsWith('EXDATE'))).toBe(false);
     });
   });
 });
