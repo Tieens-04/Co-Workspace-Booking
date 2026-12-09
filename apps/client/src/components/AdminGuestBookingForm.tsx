@@ -12,11 +12,26 @@ import { TimeGrid } from './TimeGrid';
 import { GuestBookingSuccess } from './admin/bookings/GuestBookingSuccess';
 import { formatCurrency } from '../utils/format';
 import { normalizePhoneNumber, phoneRule } from '../utils/validation';
-import { ChevronDown, ChevronUp, CircleAlert, Loader2, UserCheck, UserPlus, X } from 'lucide-react';
+import {
+  CircleCheck,
+  ChevronDown,
+  ChevronUp,
+  CircleAlert,
+  Download,
+  Loader2,
+  Plus,
+  UserCheck,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import { ErrorState } from '@/components/common/EmptyState';
 import { Field } from '@/components/common/Field';
 import { NativeSelect } from '@/components/common/NativeSelect';
 import { Pagination } from '@/components/common/Pagination';
+import { SeriesPreviewTable } from './booking/SeriesPreviewTable';
+import { BookingSeriesPreviewResult, SeriesIntervalWeeks } from '../types/booking';
+import { AdminBookingSeriesDetail } from '../types/admin-booking';
+import { isAbortError, readBlobErrorMessage, saveBlob } from '../utils/blob';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -101,6 +116,13 @@ export const AdminGuestBookingForm: React.FC<AdminGuestBookingFormProps> = ({
   const [endTime, setEndTime] = useState<string>('');
   const [selectingStartTime, setSelectingStartTime] = useState<string | null>(null);
   const [note, setNote] = useState<string>('');
+  const [recurrenceMode, setRecurrenceMode] = useState<'NONE' | 'WEEKLY' | 'BIWEEKLY'>('NONE');
+  const [occurrences, setOccurrences] = useState<number>(4);
+  const [isPreviewingSeries, setIsPreviewingSeries] = useState<boolean>(false);
+  const [seriesPreview, setSeriesPreview] = useState<BookingSeriesPreviewResult | null>(null);
+  const [skipConflicts, setSkipConflicts] = useState<boolean>(false);
+  const [createdSeries, setCreatedSeries] = useState<AdminBookingSeriesDetail | null>(null);
+  const [isDownloadingSeriesIcs, setIsDownloadingSeriesIcs] = useState<boolean>(false);
 
   // Execution state
   const [errors, setErrors] = useState<GuestFormErrors>({});
@@ -111,6 +133,8 @@ export const AdminGuestBookingForm: React.FC<AdminGuestBookingFormProps> = ({
   const [currentMs, setCurrentMs] = useState<number>(() => Date.now());
 
   const abortControllerRef = useRef<AbortController | null>(null);
+  const previewAbortRef = useRef<AbortController | null>(null);
+  const submittingRef = useRef<boolean>(false);
   const { keyFor, reset: resetIdempotencyKey } = useIdempotencyKey();
   const roomsRequestRef = useRef<AbortController | null>(null);
   const customerSearchRequestRef = useRef<AbortController | null>(null);
@@ -143,9 +167,19 @@ export const AdminGuestBookingForm: React.FC<AdminGuestBookingFormProps> = ({
     setSelectedCustomer(null);
   }
 
+  const resetSeriesPreview = useCallback(() => {
+    previewAbortRef.current?.abort();
+    previewAbortRef.current = null;
+    setIsPreviewingSeries(false);
+    setSeriesPreview(null);
+    setSkipConflicts(false);
+  }, []);
+
   useEffect(() => {
     abortControllerRef.current?.abort();
+    previewAbortRef.current?.abort();
     customerSearchRequestRef.current?.abort();
+    submittingRef.current = false;
 
     setBookingMode('GUEST');
     setGuestName('');
@@ -157,14 +191,21 @@ export const AdminGuestBookingForm: React.FC<AdminGuestBookingFormProps> = ({
     setEndTime('');
     setSelectingStartTime(null);
     setNote('');
+    setRecurrenceMode('NONE');
+    setOccurrences(4);
+    setIsPreviewingSeries(false);
+    setSeriesPreview(null);
+    setSkipConflicts(false);
     setErrors({});
     setIsSubmitting(false);
     setHasBookingConflict(false);
     setIsStaleMaintenance(false);
     setCreatedBooking(null);
+    setCreatedSeries(null);
 
     return () => {
       abortControllerRef.current?.abort();
+      previewAbortRef.current?.abort();
       roomsRequestRef.current?.abort();
       customerSearchRequestRef.current?.abort();
     };
@@ -314,10 +355,12 @@ export const AdminGuestBookingForm: React.FC<AdminGuestBookingFormProps> = ({
     setStartTime('');
     setEndTime('');
     setSelectingStartTime(null);
+    resetSeriesPreview();
     setErrors((prev) => ({ ...prev, roomId: undefined, general: undefined }));
     setHasBookingConflict(false);
     setIsStaleMaintenance(false);
     setCreatedBooking(null);
+    setCreatedSeries(null);
   };
 
   // Compute parsed UTC instants from wall-clock input values
@@ -393,34 +436,42 @@ export const AdminGuestBookingForm: React.FC<AdminGuestBookingFormProps> = ({
   ]);
 
   // Grid callbacks
-  const handleSelectStart = useCallback((startIso: string) => {
-    setSelectingStartTime(startIso);
-    const localStart = formatVnDateTimeLocal(new Date(startIso));
-    setStartTime(localStart);
-    setEndTime('');
-    setErrors((prev) => ({
-      ...prev,
-      startTime: undefined,
-      endTime: undefined,
-      general: undefined,
-    }));
-    setHasBookingConflict(false);
-  }, []);
+  const handleSelectStart = useCallback(
+    (startIso: string) => {
+      setSelectingStartTime(startIso);
+      const localStart = formatVnDateTimeLocal(new Date(startIso));
+      setStartTime(localStart);
+      setEndTime('');
+      resetSeriesPreview();
+      setErrors((prev) => ({
+        ...prev,
+        startTime: undefined,
+        endTime: undefined,
+        general: undefined,
+      }));
+      setHasBookingConflict(false);
+    },
+    [resetSeriesPreview],
+  );
 
-  const handleSelectRange = useCallback((startIso: string, endIso: string) => {
-    setSelectingStartTime(null);
-    const localStart = formatVnDateTimeLocal(new Date(startIso));
-    const localEnd = formatVnDateTimeLocal(new Date(endIso));
-    setStartTime(localStart);
-    setEndTime(localEnd);
-    setErrors((prev) => ({
-      ...prev,
-      startTime: undefined,
-      endTime: undefined,
-      general: undefined,
-    }));
-    setHasBookingConflict(false);
-  }, []);
+  const handleSelectRange = useCallback(
+    (startIso: string, endIso: string) => {
+      setSelectingStartTime(null);
+      const localStart = formatVnDateTimeLocal(new Date(startIso));
+      const localEnd = formatVnDateTimeLocal(new Date(endIso));
+      setStartTime(localStart);
+      setEndTime(localEnd);
+      resetSeriesPreview();
+      setErrors((prev) => ({
+        ...prev,
+        startTime: undefined,
+        endTime: undefined,
+        general: undefined,
+      }));
+      setHasBookingConflict(false);
+    },
+    [resetSeriesPreview],
+  );
 
   const handleViewDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newDate = e.target.value;
@@ -428,6 +479,7 @@ export const AdminGuestBookingForm: React.FC<AdminGuestBookingFormProps> = ({
     setStartTime('');
     setEndTime('');
     setSelectingStartTime(null);
+    resetSeriesPreview();
     setErrors({});
     setHasBookingConflict(false);
   };
@@ -457,10 +509,62 @@ export const AdminGuestBookingForm: React.FC<AdminGuestBookingFormProps> = ({
     };
   }, [isSelectionValid, selectedRoom, startTime, endTime, startUtc, endUtc]);
 
+  const handlePreviewSeries = useCallback(
+    async (options?: { preserveGeneralError?: boolean }) => {
+      if (recurrenceMode === 'NONE' || !selectedRoomId || !startUtc || !endUtc) return null;
+      previewAbortRef.current?.abort();
+      const controller = new AbortController();
+      previewAbortRef.current = controller;
+      setErrors((prev) =>
+        options?.preserveGeneralError && prev.general ? { general: prev.general } : {},
+      );
+      setIsPreviewingSeries(true);
+      try {
+        const intervalWeeks: SeriesIntervalWeeks = recurrenceMode === 'BIWEEKLY' ? 2 : 1;
+        const res = await adminBookingApi.previewBookingSeries(
+          {
+            roomId: selectedRoomId,
+            startTime: startUtc.toISOString(),
+            endTime: endUtc.toISOString(),
+            intervalWeeks,
+            occurrences,
+          },
+          controller.signal,
+        );
+        if (controller.signal.aborted || previewAbortRef.current !== controller) return null;
+        if (res.success) {
+          setSeriesPreview(res.data);
+          setSkipConflicts(false);
+          return res.data;
+        }
+        return null;
+      } catch (err: any) {
+        if (
+          controller.signal.aborted ||
+          previewAbortRef.current !== controller ||
+          isAbortError(err)
+        ) {
+          return null;
+        }
+        const msg =
+          err?.response?.data?.message || 'Không thể xem trước lịch định kỳ. Vui lòng thử lại.';
+        setErrors({ general: msg });
+        showToast(msg, 'error');
+        return null;
+      } finally {
+        if (previewAbortRef.current === controller) {
+          previewAbortRef.current = null;
+          setIsPreviewingSeries(false);
+        }
+      }
+    },
+    [recurrenceMode, selectedRoomId, startUtc, endUtc, occurrences, showToast],
+  );
+
   // Handle Form Submission
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (submittingRef.current || isSubmitting || isPreviewingSeries) return;
 
     setErrors({});
     const newErrors: GuestFormErrors = {};
@@ -514,6 +618,7 @@ export const AdminGuestBookingForm: React.FC<AdminGuestBookingFormProps> = ({
       return;
     }
 
+    submittingRef.current = true;
     setIsSubmitting(true);
     abortControllerRef.current?.abort();
     const controller = new AbortController();
@@ -557,26 +662,144 @@ export const AdminGuestBookingForm: React.FC<AdminGuestBookingFormProps> = ({
         return;
       }
 
-      // 3. Check slot availability from freshly fetched slots
-      const allFreshSlots = coveredDates.flatMap((d) => preflight.data?.[d] || []);
-      const rangeCheck = checkRangeAvailability(startUtc!, endUtc!, allFreshSlots);
-      if (!rangeCheck.isAvailable) {
-        setHasBookingConflict(true);
-        if (rangeCheck.reason === 'CLOSED_SLOT') {
+      // 3. Check slot availability from freshly fetched slots (single booking only; series checks all occurrences on server)
+      if (recurrenceMode === 'NONE') {
+        const allFreshSlots = coveredDates.flatMap((d) => preflight.data?.[d] || []);
+        const rangeCheck = checkRangeAvailability(startUtc!, endUtc!, allFreshSlots);
+        if (!rangeCheck.isAvailable) {
+          setHasBookingConflict(true);
+          if (rangeCheck.reason === 'CLOSED_SLOT') {
+            setErrors({
+              general: `Khoảng thời gian đã chọn có chứa khung giờ đóng cửa${rangeCheck.conflictingSlot?.reason ? ` (${rangeCheck.conflictingSlot.reason})` : ''}. Vui lòng chọn khung giờ khác.`,
+            });
+          } else {
+            setErrors({
+              general:
+                'Khung giờ này đã có người đặt, vui lòng chọn khung giờ khác hoặc điều chỉnh thời gian.',
+            });
+          }
+          return;
+        }
+      }
+
+      // 4. Send request (series vs single; guest walk-in vs registered customer)
+      const trimmedNote = note.trim() === '' ? null : note.trim();
+      if (recurrenceMode !== 'NONE') {
+        const intervalWeeks: SeriesIntervalWeeks = recurrenceMode === 'BIWEEKLY' ? 2 : 1;
+        if (!seriesPreview) {
+          const loadedPreview = await adminBookingApi
+            .previewBookingSeries(
+              {
+                roomId: selectedRoomId,
+                startTime: startUtc!.toISOString(),
+                endTime: endUtc!.toISOString(),
+                intervalWeeks,
+                occurrences,
+              },
+              controller.signal,
+            )
+            .then((r) => (r.success ? r.data : null));
+          if (controller.signal.aborted || abortControllerRef.current !== controller) return;
+          if (loadedPreview) {
+            setSeriesPreview(loadedPreview);
+            setSkipConflicts(false);
+            if (!loadedPreview.summary.canCreateAllOrNothing) {
+              setErrors({
+                general: loadedPreview.hasOutOfHorizon
+                  ? `Một hoặc nhiều buổi vượt quá giới hạn đặt trước ${loadedPreview.maxAdvanceDays} ngày.`
+                  : 'Chuỗi có buổi bị xung đột. Vui lòng kiểm tra bảng xem trước và xác nhận bỏ qua buổi xung đột nếu muốn tiếp tục.',
+              });
+            }
+          }
+          return;
+        }
+
+        if (seriesPreview.hasOutOfHorizon) {
           setErrors({
-            general: `Khoảng thời gian đã chọn có chứa khung giờ đóng cửa${rangeCheck.conflictingSlot?.reason ? ` (${rangeCheck.conflictingSlot.reason})` : ''}. Vui lòng chọn khung giờ khác.`,
+            general: `Một hoặc nhiều buổi vượt quá giới hạn đặt trước ${seriesPreview.maxAdvanceDays} ngày.`,
           });
+          return;
+        }
+        if (!seriesPreview.summary.canCreateAllOrNothing && !skipConflicts) {
+          setErrors({
+            general: seriesPreview.summary.canCreateSkipConflicts
+              ? 'Chuỗi có buổi bị xung đột. Vui lòng tích xác nhận bỏ qua buổi xung đột trong bảng xem trước để tiếp tục.'
+              : 'Không đủ tối thiểu 2 buổi khả dụng để tạo chuỗi đặt lịch.',
+          });
+          return;
+        }
+        if (
+          !seriesPreview.summary.canCreateAllOrNothing &&
+          skipConflicts &&
+          !seriesPreview.summary.canCreateSkipConflicts
+        ) {
+          setErrors({
+            general: 'Không đủ tối thiểu 2 buổi khả dụng để tạo chuỗi đặt lịch.',
+          });
+          return;
+        }
+
+        const conflictMode = (skipConflicts ? 'SKIP_CONFLICTS' : 'ALL_OR_NOTHING') as
+          'ALL_OR_NOTHING' | 'SKIP_CONFLICTS';
+        let seriesRes;
+        if (bookingMode === 'CUSTOMER') {
+          const payload = {
+            customerId: selectedCustomer!.id,
+            roomId: selectedRoomId,
+            startTime: startUtc!.toISOString(),
+            endTime: endUtc!.toISOString(),
+            intervalWeeks,
+            occurrences,
+            conflictMode,
+            note: trimmedNote,
+          };
+          seriesRes = await adminBookingApi.createCustomerBookingSeries(
+            payload,
+            controller.signal,
+            keyFor(payload),
+          );
         } else {
-          setErrors({
-            general:
-              'Khung giờ này đã có người đặt, vui lòng chọn khung giờ khác hoặc điều chỉnh thời gian.',
-          });
+          const payload = {
+            roomId: selectedRoomId,
+            startTime: startUtc!.toISOString(),
+            endTime: endUtc!.toISOString(),
+            guestName: trimmedName,
+            guestPhone: normalizePhoneNumber(guestPhone.trim()),
+            intervalWeeks,
+            occurrences,
+            conflictMode,
+            note: trimmedNote,
+          };
+          seriesRes = await adminBookingApi.createGuestBookingSeries(
+            payload,
+            controller.signal,
+            keyFor(payload),
+          );
+        }
+
+        if (
+          controller.signal.aborted ||
+          abortControllerRef.current !== controller ||
+          activePrincipalRef.current !== initiatingPrincipal
+        ) {
+          return;
+        }
+
+        if (seriesRes.success) {
+          resetIdempotencyKey();
+          showToast(
+            `Đặt lịch định kỳ thành công (${seriesRes.data.bookings.length} buổi)!`,
+            'success',
+          );
+          setCreatedSeries(seriesRes.data);
+          if (seriesRes.data.bookings[0]) {
+            onBookingCreatedRef.current?.(seriesRes.data.bookings[0]);
+          }
+          availability.refresh().catch(() => {});
         }
         return;
       }
 
-      // 4. Send request (guest walk-in vs registered customer)
-      const trimmedNote = note.trim() === '' ? null : note.trim();
       let res;
       if (bookingMode === 'CUSTOMER') {
         const payload = {
@@ -663,14 +886,26 @@ export const AdminGuestBookingForm: React.FC<AdminGuestBookingFormProps> = ({
         availability.refresh().catch(() => {});
       } else if (
         code === 'ACTIVE_BOOKING_LIMIT' ||
+        code === 'ACTIVE_SERIES_LIMIT' ||
+        code === 'SERIES_CONFLICT' ||
+        code === 'SERIES_INSUFFICIENT_OCCURRENCES' ||
+        code === 'BOOKING_HORIZON' ||
         code === 'ACCOUNT_LOCKED' ||
         code === 'EMAIL_NOT_VERIFIED' ||
         code === 'CUSTOMER_NOT_FOUND' ||
         code === 'INVALID_CUSTOMER_ROLE'
       ) {
-        const msg = message || 'Không thể đặt phòng cho tài khoản khách hàng đã chọn.';
+        const msg = message || 'Không thể đặt phòng cho khách hàng đã chọn.';
         setErrors({ general: msg });
         showToast(msg, 'error');
+        if (
+          (code === 'SERIES_CONFLICT' || code === 'SERIES_INSUFFICIENT_OCCURRENCES') &&
+          recurrenceMode !== 'NONE' &&
+          startUtc &&
+          endUtc
+        ) {
+          void handlePreviewSeries({ preserveGeneralError: true });
+        }
       } else if (code === 'VALIDATION_ERROR' && Array.isArray(details) && details.length > 0) {
         const fieldErrors: GuestFormErrors = {};
         for (const item of details) {
@@ -696,18 +931,19 @@ export const AdminGuestBookingForm: React.FC<AdminGuestBookingFormProps> = ({
         showToast(msg, 'error');
       }
     } finally {
-      if (
-        abortControllerRef.current === controller &&
-        activePrincipalRef.current === initiatingPrincipal
-      ) {
+      if (abortControllerRef.current === controller) {
+        submittingRef.current = false;
         abortControllerRef.current = null;
-        setIsSubmitting(false);
+        if (activePrincipalRef.current === initiatingPrincipal) {
+          setIsSubmitting(false);
+        }
       }
     }
   };
 
   const handleResetForNewGuest = () => {
     setCreatedBooking(null);
+    setCreatedSeries(null);
     setGuestName('');
     setGuestPhone('');
     resetCustomerSearchState();
@@ -715,8 +951,27 @@ export const AdminGuestBookingForm: React.FC<AdminGuestBookingFormProps> = ({
     setEndTime('');
     setSelectingStartTime(null);
     setNote('');
+    setRecurrenceMode('NONE');
+    setOccurrences(4);
+    setSeriesPreview(null);
+    setSkipConflicts(false);
     setErrors({});
     setHasBookingConflict(false);
+  };
+
+  const handleDownloadCreatedSeriesIcs = async () => {
+    if (!createdSeries || isDownloadingSeriesIcs) return;
+    setIsDownloadingSeriesIcs(true);
+    try {
+      const blob = await adminBookingApi.downloadBookingSeriesIcs(createdSeries.id);
+      saveBlob(blob, `series-${createdSeries.id.slice(0, 8)}.ics`);
+    } catch (err) {
+      if (!isAbortError(err)) {
+        showToast(await readBlobErrorMessage(err, 'Không thể tải file lịch (.ics).'), 'error');
+      }
+    } finally {
+      setIsDownloadingSeriesIcs(false);
+    }
   };
 
   return (
@@ -755,7 +1010,57 @@ export const AdminGuestBookingForm: React.FC<AdminGuestBookingFormProps> = ({
 
       {isOpen && (
         <div id="guest-booking-panel" className="border-t px-5 py-5 sm:px-6 sm:py-6">
-          {createdBooking ? (
+          {createdSeries ? (
+            <div
+              role="status"
+              data-testid="admin-series-success-box"
+              className="grid animate-rise gap-4 rounded-xl border border-status-success-border bg-status-success-bg p-5"
+            >
+              <div className="grid gap-1 text-status-success">
+                <h3 className="flex items-center gap-2 text-h3">
+                  <CircleCheck aria-hidden="true" className="size-5 shrink-0" />
+                  Đặt lịch định kỳ thành công ({createdSeries.bookings.length} buổi)
+                </h3>
+                <p className="text-sm">
+                  Khách hàng: <strong>{createdSeries.customer.name}</strong> · Phòng:{' '}
+                  <strong>{createdSeries.room.name}</strong> · Tổng:{' '}
+                  <strong className="tabular-nums">
+                    {formatCurrency(createdSeries.summary.totalAmount)}
+                  </strong>
+                </p>
+              </div>
+              <ul className="grid gap-1.5 rounded-lg border bg-card p-3 text-xs text-card-foreground">
+                {createdSeries.bookings.map((b, i) => (
+                  <li key={b.id} className="flex flex-wrap justify-between gap-2 tabular-nums">
+                    <span>
+                      Buổi {b.seriesIndex ?? i + 1}: <strong>{b.bookingCode}</strong>
+                    </span>
+                    <span>{formatCurrency(b.totalAmount)}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void handleDownloadCreatedSeriesIcs()}
+                  disabled={isDownloadingSeriesIcs}
+                  data-testid="admin-created-series-ics-btn"
+                >
+                  <Download aria-hidden="true" className="size-4" />
+                  Tải lịch chuỗi (.ics)
+                </Button>
+                <Button
+                  type="button"
+                  onClick={handleResetForNewGuest}
+                  data-testid="create-another-guest-booking-btn"
+                >
+                  <Plus aria-hidden="true" />
+                  Đặt đơn / chuỗi khác
+                </Button>
+              </div>
+            </div>
+          ) : createdBooking ? (
             <GuestBookingSuccess
               booking={createdBooking}
               onCreateAnother={handleResetForNewGuest}
@@ -1142,6 +1447,7 @@ export const AdminGuestBookingForm: React.FC<AdminGuestBookingFormProps> = ({
                         onChange={(e) => {
                           setStartTime(e.target.value);
                           setSelectingStartTime(null);
+                          resetSeriesPreview();
                           if (errors.startTime)
                             setErrors((prev) => ({ ...prev, startTime: undefined }));
                         }}
@@ -1169,6 +1475,7 @@ export const AdminGuestBookingForm: React.FC<AdminGuestBookingFormProps> = ({
                         onChange={(e) => {
                           setEndTime(e.target.value);
                           setSelectingStartTime(null);
+                          resetSeriesPreview();
                           if (errors.endTime)
                             setErrors((prev) => ({ ...prev, endTime: undefined }));
                         }}
@@ -1254,6 +1561,83 @@ export const AdminGuestBookingForm: React.FC<AdminGuestBookingFormProps> = ({
                 </fieldset>
               )}
 
+              {/* Recurrence Options */}
+              {selectedRoomId && selectedRoom?.status === 'AVAILABLE' && (
+                <fieldset className={FIELDSET_CLASS} data-testid="admin-recurrence-fieldset">
+                  <legend className={LEGEND_CLASS}>Lịch định kỳ (tùy chọn)</legend>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field id="adminRecurrenceMode" label="Tần suất lặp">
+                      <NativeSelect
+                        value={recurrenceMode}
+                        disabled={isSubmitting || isPreviewingSeries}
+                        data-testid="admin-recurrence-select"
+                        onChange={(e) => {
+                          setRecurrenceMode(e.target.value as 'NONE' | 'WEEKLY' | 'BIWEEKLY');
+                          resetSeriesPreview();
+                        }}
+                      >
+                        <option value="NONE">Không lặp (đặt 1 buổi)</option>
+                        <option value="WEEKLY">Hằng tuần (mỗi 7 ngày)</option>
+                        <option value="BIWEEKLY">Mỗi 2 tuần (mỗi 14 ngày)</option>
+                      </NativeSelect>
+                    </Field>
+
+                    {recurrenceMode !== 'NONE' && (
+                      <Field id="adminRecurrenceOccurrences" label="Số buổi (2–8)">
+                        <NativeSelect
+                          value={String(occurrences)}
+                          disabled={isSubmitting || isPreviewingSeries}
+                          data-testid="admin-occurrences-select"
+                          onChange={(e) => {
+                            setOccurrences(Number(e.target.value));
+                            resetSeriesPreview();
+                          }}
+                        >
+                          {[2, 3, 4, 5, 6, 7, 8].map((n) => (
+                            <option key={n} value={String(n)}>
+                              {n} buổi
+                            </option>
+                          ))}
+                        </NativeSelect>
+                      </Field>
+                    )}
+                  </div>
+
+                  {recurrenceMode !== 'NONE' && (
+                    <div className="mt-4 grid gap-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs text-muted-foreground">
+                          {bookingMode === 'GUEST'
+                            ? 'Khách vãng lai được miễn giới hạn chuỗi đang mở.'
+                            : 'Tối đa 2 chuỗi đang mở / khách (tính 1/5 đơn mở).'}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={!startUtc || !endUtc || isPreviewingSeries || isSubmitting}
+                          onClick={() => void handlePreviewSeries()}
+                          data-testid="admin-series-preview-btn"
+                        >
+                          {isPreviewingSeries && (
+                            <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                          )}
+                          Xem trước lịch định kỳ
+                        </Button>
+                      </div>
+                      {seriesPreview && (
+                        <SeriesPreviewTable
+                          preview={seriesPreview}
+                          skipConflicts={skipConflicts}
+                          onSkipConflictsChange={setSkipConflicts}
+                          disabled={isSubmitting}
+                        />
+                      )}
+                    </div>
+                  )}
+                </fieldset>
+              )}
+
               {/* Note */}
               <Field id="guestNote" label="Ghi chú (tối đa 500 ký tự)" error={errors.note}>
                 <Textarea
@@ -1274,6 +1658,7 @@ export const AdminGuestBookingForm: React.FC<AdminGuestBookingFormProps> = ({
                   size="lg"
                   disabled={
                     isSubmitting ||
+                    isPreviewingSeries ||
                     selectedRoom?.status === 'MAINTENANCE' ||
                     Boolean(availability.error) ||
                     availability.loading

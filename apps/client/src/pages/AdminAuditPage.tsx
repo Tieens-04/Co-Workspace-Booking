@@ -29,6 +29,7 @@ const errorMessage = (err: unknown, fallback: string) =>
 const emptyFilters = { entityType: '', action: '', entityId: '' };
 const ENTITY_LABELS: Record<string, string> = {
   BOOKING: 'Đặt phòng',
+  BOOKING_SERIES: 'Chuỗi định kỳ',
   ROOM: 'Phòng',
   USER: 'Tài khoản',
   CLOSURE: 'Khung đóng cửa',
@@ -113,6 +114,7 @@ export const AdminAuditPage: React.FC = () => {
             >
               <option value="">Tất cả</option>
               <option value="BOOKING">Đặt phòng</option>
+              <option value="BOOKING_SERIES">Chuỗi định kỳ</option>
               <option value="ROOM">Phòng</option>
               <option value="USER">Tài khoản</option>
               <option value="CLOSURE">Khung đóng cửa</option>

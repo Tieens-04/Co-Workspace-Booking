@@ -9,13 +9,17 @@ export type EmailOutboxKind =
   | 'BOOKING_RESCHEDULED'
   | 'PAYMENT_RECEIPT'
   | 'BOOKING_ROOM_UNAVAILABLE'
-  | 'EMAIL_VERIFICATION';
+  | 'EMAIL_VERIFICATION'
+  | 'BOOKING_SERIES_CONFIRMATION'
+  | 'BOOKING_SERIES_CANCELLATION'
+  | 'BOOKING_SERIES_RESCHEDULED';
 
 /** Delivery record; the server never returns the recipient address. */
 export interface EmailOutboxItem {
   id: string;
   kind: EmailOutboxKind;
   bookingId: string | null;
+  seriesId?: string | null;
   bookingCode: string | null;
   status: EmailOutboxStatus;
   attempts: number;

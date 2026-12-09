@@ -173,6 +173,7 @@ interface AdminBookingTableProps {
   onCheckIn: (booking: AdminBookingItem) => void;
   onRefund?: (booking: AdminBookingItem) => void;
   onReschedule?: (booking: AdminBookingItem) => void;
+  onViewSeries?: (booking: AdminBookingItem) => void;
   pendingBookingId?: string | null;
 }
 
@@ -189,6 +190,7 @@ export function AdminBookingTable({
   onCheckIn,
   onRefund,
   onReschedule,
+  onViewSeries,
   pendingBookingId,
 }: AdminBookingTableProps) {
   const [now, setNow] = useState(Date.now);
@@ -254,7 +256,11 @@ export function AdminBookingTable({
                 (booking.paymentStatus === 'PAID' ||
                   booking.paymentStatus === 'PARTIALLY_REFUNDED') &&
                 remainingRefundable > 0;
-              const hasActions = canPay || isConfirmed || (canRefund && Boolean(onRefund));
+              const hasActions =
+                canPay ||
+                isConfirmed ||
+                (canRefund && Boolean(onRefund)) ||
+                Boolean(booking.seriesId && onViewSeries);
 
               return (
                 <TableRow
@@ -272,6 +278,18 @@ export function AdminBookingTable({
                     >
                       {booking.bookingCode}
                     </strong>
+                    {booking.seriesId && (
+                      <div className="mt-1">
+                        <ToneBadge
+                          tone="neutral"
+                          data-testid={`booking-series-badge-${booking.id}`}
+                        >
+                          {booking.seriesIndex && booking.seriesCount
+                            ? `Định kỳ · Buổi ${booking.seriesIndex}/${booking.seriesCount}`
+                            : 'Định kỳ'}
+                        </ToneBadge>
+                      </div>
+                    )}
                   </TableCell>
 
                   <TableCell data-label={COLUMNS[1].label} className={cn(CELL_CLASS, st.full)}>
@@ -498,6 +516,18 @@ export function AdminBookingTable({
                             disabled={isPending}
                           >
                             Hoàn tiền
+                          </Button>
+                        )}
+                        {booking.seriesId && onViewSeries && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            data-testid={`view-series-btn-${booking.id}`}
+                            onClick={() => onViewSeries(booking)}
+                            disabled={isPending}
+                          >
+                            Chuỗi định kỳ
                           </Button>
                         )}
                       </div>

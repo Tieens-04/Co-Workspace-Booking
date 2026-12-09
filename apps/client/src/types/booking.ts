@@ -46,6 +46,113 @@ export interface BookingResult {
   roomUnavailableReason?: string | null;
   roomUnavailableCause?: BookingRoomUnavailableCause | null;
   isOngoing?: boolean;
+  seriesId?: string | null;
+  seriesIndex?: number | null;
+  seriesCount?: number | null;
+  seriesIntervalWeeks?: number | null;
+}
+
+export type SeriesIntervalWeeks = 1 | 2;
+export type SeriesConflictMode = 'ALL_OR_NOTHING' | 'SKIP_CONFLICTS';
+export type SeriesOccurrenceStatus =
+  'AVAILABLE' | 'BOOKING_CONFLICT' | 'ROOM_CLOSED' | 'OUT_OF_HORIZON';
+
+export interface PreviewBookingSeriesPayload {
+  roomId: string;
+  startTime: string;
+  endTime: string;
+  intervalWeeks: SeriesIntervalWeeks;
+  occurrences: number;
+}
+
+export interface SeriesOccurrencePreview {
+  seriesIndex: number;
+  startTime: string;
+  endTime: string;
+  status: SeriesOccurrenceStatus;
+  reason: string | null;
+  estimatedAmount: string | null;
+}
+
+export interface BookingSeriesPreviewResult {
+  room: {
+    id: string;
+    name: string;
+    pricePerHour: string;
+  };
+  intervalWeeks: SeriesIntervalWeeks;
+  requestedOccurrences: number;
+  maxAdvanceDays: number;
+  hasOutOfHorizon: boolean;
+  occurrences: SeriesOccurrencePreview[];
+  summary: {
+    totalRequested: number;
+    availableCount: number;
+    conflictCount: number;
+    outOfHorizonCount: number;
+    canCreateAllOrNothing: boolean;
+    canCreateSkipConflicts: boolean;
+    estimatedTotalAmount: string;
+  };
+}
+
+export interface CreateBookingSeriesPayload extends PreviewBookingSeriesPayload {
+  conflictMode: SeriesConflictMode;
+  note?: string | null;
+}
+
+export interface BookingSeriesSummary {
+  totalCreated: number;
+  confirmedCount: number;
+  cancelledCount: number;
+  completedCount: number;
+  noShowCount: number;
+  paidCount: number;
+  unpaidCount: number;
+  totalAmount: string;
+}
+
+export interface BookingSeriesDetail {
+  id: string;
+  room: BookingRoomDto;
+  intervalWeeks: number;
+  requestedOccurrences: number;
+  anchorStartTime: string;
+  anchorEndTime: string;
+  createdAt: string;
+  bookings: BookingResult[];
+  summary: BookingSeriesSummary;
+}
+
+export interface SeriesSkippedBooking {
+  bookingId: string;
+  bookingCode: string;
+  seriesIndex: number | null;
+  startTime: string;
+  endTime: string;
+  status: string;
+  paymentStatus: string;
+  reason: string;
+}
+
+export interface CancelBookingSeriesResult {
+  series: BookingSeriesDetail;
+  cancelledBookings: BookingResult[];
+  skippedBookings: SeriesSkippedBooking[];
+}
+
+export interface RescheduleBookingSeriesPayload {
+  dayOffset: number;
+  startTimeOfDay: string;
+  endTimeOfDay: string;
+  roomId?: string;
+  note?: string | null;
+}
+
+export interface RescheduleBookingSeriesResult {
+  series: BookingSeriesDetail;
+  rescheduledBookings: BookingResult[];
+  skippedBookings: SeriesSkippedBooking[];
 }
 
 export type CreateBookingResponse = ApiResponse<BookingResult>;
@@ -98,3 +205,8 @@ export interface VerifyVnpayReturnResult {
 
 export type CreateVnpayPaymentIntentResponse = ApiResponse<VnpayPaymentIntentResult>;
 export type VerifyVnpayReturnResponse = ApiResponse<VerifyVnpayReturnResult>;
+export type PreviewBookingSeriesResponse = ApiResponse<BookingSeriesPreviewResult>;
+export type CreateBookingSeriesResponse = ApiResponse<BookingSeriesDetail>;
+export type GetBookingSeriesDetailResponse = ApiResponse<BookingSeriesDetail>;
+export type CancelBookingSeriesResponse = ApiResponse<CancelBookingSeriesResult>;
+export type RescheduleBookingSeriesResponse = ApiResponse<RescheduleBookingSeriesResult>;

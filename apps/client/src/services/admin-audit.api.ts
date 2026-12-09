@@ -15,6 +15,10 @@ export const AUDIT_ACTION_LABELS = {
   BOOKING_COMPLETED: 'Hoàn tất đặt phòng',
   BOOKING_MARKED_NO_SHOW: 'Đánh dấu không đến',
   BOOKING_REFUNDED: 'Hoàn tiền đặt phòng',
+  BOOKING_SERIES_CREATED_BY_ADMIN: 'Đặt lịch định kỳ hộ khách',
+  BOOKING_SERIES_GUEST_CREATED: 'Đặt lịch định kỳ khách vãng lai',
+  BOOKING_SERIES_CANCELLED_BY_ADMIN: 'Hủy chuỗi đặt lịch định kỳ',
+  BOOKING_SERIES_RESCHEDULED: 'Đổi lịch chuỗi định kỳ',
   ROOM_STATUS_CHANGED: 'Đổi trạng thái phòng',
   USER_LOCKED: 'Khóa tài khoản',
   USER_UNLOCKED: 'Mở khóa tài khoản',
@@ -24,7 +28,7 @@ export const AUDIT_ACTION_LABELS = {
 } as const;
 
 export type AuditAction = keyof typeof AUDIT_ACTION_LABELS;
-export type AuditEntityType = 'BOOKING' | 'ROOM' | 'USER' | 'CLOSURE';
+export type AuditEntityType = 'BOOKING' | 'BOOKING_SERIES' | 'ROOM' | 'USER' | 'CLOSURE';
 
 export interface AuditEvent {
   id: string;

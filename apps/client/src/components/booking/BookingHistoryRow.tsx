@@ -59,6 +59,13 @@ export const BookingHistoryRow: React.FC<BookingHistoryRowProps> = ({ booking })
 
       <div className="flex flex-col items-end gap-1 self-center justify-self-end [grid-area:status] md:self-start">
         <StatusBadge kind="booking" status={booking.status} data-testid="booking-status-badge" />
+        {booking.seriesId && (
+          <ToneBadge tone="neutral" data-testid="booking-series-badge">
+            {booking.seriesIndex && booking.seriesCount
+              ? `Định kỳ · Buổi ${booking.seriesIndex}/${booking.seriesCount}`
+              : 'Định kỳ'}
+          </ToneBadge>
+        )}
         {booking.status === 'CONFIRMED' && booking.isOngoing ? (
           <ToneBadge tone="success" data-testid="booking-ongoing-badge">
             Đang diễn ra

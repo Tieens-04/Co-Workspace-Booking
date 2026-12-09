@@ -35,6 +35,9 @@ const KIND_LABELS: Record<EmailOutboxKind, string> = {
   PAYMENT_RECEIPT: 'Biên lai thanh toán',
   BOOKING_ROOM_UNAVAILABLE: 'Cảnh báo phòng không khả dụng',
   EMAIL_VERIFICATION: 'Xác thực tài khoản',
+  BOOKING_SERIES_CONFIRMATION: 'Xác nhận chuỗi định kỳ',
+  BOOKING_SERIES_CANCELLATION: 'Hủy chuỗi định kỳ',
+  BOOKING_SERIES_RESCHEDULED: 'Đổi lịch chuỗi định kỳ',
 };
 const REASON_LABELS: Record<string, string> = {
   SMTP_ERROR: 'Lỗi máy chủ email',

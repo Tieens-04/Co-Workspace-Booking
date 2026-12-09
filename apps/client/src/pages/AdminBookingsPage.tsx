@@ -8,10 +8,14 @@ import {
   ADMIN_BOOKING_STATUSES,
   ADMIN_PAYMENT_STATUSES,
   AdminBookingItem,
+  AdminBookingSeriesDetail,
   AdminBookingStatus,
   AdminPaymentStatus,
   AdminRevenueData,
 } from '../types/admin-booking';
+import type { SeriesSkippedBooking } from '../types/booking';
+import { isAbortError, readBlobErrorMessage, saveBlob } from '../utils/blob';
+import { findFirstEligibleSeriesRescheduleAnchor } from '../utils/bookingSeries';
 import { PaginationMeta, RoomListItem } from '../types/room';
 import { AdminGuestBookingForm } from '../components/AdminGuestBookingForm';
 import { BookingFilters } from '../components/admin/bookings/BookingFilters';
@@ -32,8 +36,19 @@ import {
   LifecycleConfirmTarget,
 } from '../components/admin/bookings/LifecycleConfirmDialog';
 import { RescheduleBookingDialog } from '../components/booking/RescheduleBookingDialog';
+import { BookingSeriesCard } from '../components/booking/BookingSeriesCard';
+import { Field } from '@/components/common/Field';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '../hooks/useToast';
-import { CircleCheck, ClipboardList, RotateCw, X } from 'lucide-react';
+import { CircleCheck, ClipboardList, Loader2, RotateCw, X } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { EmptyState, ErrorState } from '@/components/common/EmptyState';
 import { Pagination } from '@/components/common/Pagination';
@@ -253,6 +268,7 @@ export const AdminBookingsPage: React.FC = () => {
     void loadRooms();
     return () => {
       controller.abort();
+      seriesModalAbortRef.current?.abort();
     };
   }, []);
 
@@ -284,6 +300,23 @@ export const AdminBookingsPage: React.FC = () => {
   const [refundError, setRefundError] = useState<string | null>(null);
   // Reschedule modal state (CWB-98)
   const [rescheduleModalTarget, setRescheduleModalTarget] = useState<AdminBookingItem | null>(null);
+  const [rescheduleInitialScope, setRescheduleInitialScope] = useState<'single' | 'series'>(
+    'single',
+  );
+  // Recurring series detail & cancel state (CWB-107)
+  const [seriesModalTarget, setSeriesModalTarget] = useState<AdminBookingSeriesDetail | null>(null);
+  const [isLoadingSeriesModal, setIsLoadingSeriesModal] = useState<boolean>(false);
+  const [isSeriesIcsDownloading, setIsSeriesIcsDownloading] = useState<boolean>(false);
+  const [cancelSeriesTarget, setCancelSeriesTarget] = useState<AdminBookingSeriesDetail | null>(
+    null,
+  );
+  const [cancelSeriesReason, setCancelSeriesReason] = useState<string>('');
+  const [cancelSeriesValidationError, setCancelSeriesValidationError] = useState<string | null>(
+    null,
+  );
+  const [isCancellingSeries, setIsCancellingSeries] = useState<boolean>(false);
+  const [cancelSeriesError, setCancelSeriesError] = useState<string | null>(null);
+  const [seriesSkippedReport, setSeriesSkippedReport] = useState<SeriesSkippedBooking[]>([]);
 
   // Success message banner
   const [actionSuccessMessage, setActionSuccessMessage] = useState<string | null>(null);
@@ -296,6 +329,8 @@ export const AdminBookingsPage: React.FC = () => {
 
   const requestIdRef = useRef<number>(0);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const seriesModalAbortRef = useRef<AbortController | null>(null);
+  const isCancellingSeriesRef = useRef<boolean>(false);
   const activeSessionUserRef = useRef<string | undefined>(principal?.id);
   activeSessionUserRef.current = principal?.id;
   const activeFilterKeyRef = useRef<string>('');
@@ -372,8 +407,108 @@ export const AdminBookingsPage: React.FC = () => {
 
   const handleOpenRescheduleModal = (booking: AdminBookingItem) => {
     if (pendingActionRef.current) return;
+    setRescheduleInitialScope('single');
     setRescheduleModalTarget(booking);
     setActionErrorMessage(null);
+  };
+
+  const loadSeriesModal = async (seriesId: string, clearSkipped = false) => {
+    seriesModalAbortRef.current?.abort();
+    const controller = new AbortController();
+    seriesModalAbortRef.current = controller;
+    const requestingUser = principal?.id;
+    setIsLoadingSeriesModal(true);
+    if (clearSkipped) {
+      setSeriesSkippedReport([]);
+    }
+    try {
+      const res = await adminBookingApi.getBookingSeriesById(seriesId, controller.signal);
+      if (
+        controller.signal.aborted ||
+        seriesModalAbortRef.current !== controller ||
+        activeSessionUserRef.current !== requestingUser
+      ) {
+        return;
+      }
+      if (res.success) {
+        setSeriesModalTarget(res.data);
+      }
+    } catch (err: any) {
+      if (
+        controller.signal.aborted ||
+        seriesModalAbortRef.current !== controller ||
+        isAbortError(err)
+      ) {
+        return;
+      }
+      const msg = err?.response?.data?.message || 'Không thể tải thông tin chuỗi định kỳ.';
+      showToast(msg, 'error');
+    } finally {
+      if (seriesModalAbortRef.current === controller) {
+        seriesModalAbortRef.current = null;
+        setIsLoadingSeriesModal(false);
+      }
+    }
+  };
+
+  const handleOpenSeriesModal = async (booking: AdminBookingItem) => {
+    if (!booking.seriesId || pendingActionRef.current) return;
+    setActionErrorMessage(null);
+    await loadSeriesModal(booking.seriesId, true);
+  };
+
+  const handleDownloadAdminSeriesIcs = async (seriesId: string) => {
+    if (isSeriesIcsDownloading) return;
+    setIsSeriesIcsDownloading(true);
+    try {
+      const blob = await adminBookingApi.downloadBookingSeriesIcs(seriesId);
+      saveBlob(blob, `series-${seriesId.slice(0, 8)}.ics`);
+    } catch (err) {
+      if (!isAbortError(err)) {
+        showToast(await readBlobErrorMessage(err, 'Không thể tải lịch chuỗi (.ics).'), 'error');
+      }
+    } finally {
+      setIsSeriesIcsDownloading(false);
+    }
+  };
+
+  const handleSubmitCancelSeries = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cancelSeriesTarget || isCancellingSeriesRef.current || isCancellingSeries) return;
+    const trimmed = cancelSeriesReason.trim();
+    if (!trimmed) {
+      setCancelSeriesValidationError('Vui lòng nhập lý do hủy chuỗi');
+      return;
+    }
+    if (trimmed.length > 500) {
+      setCancelSeriesValidationError('Lý do hủy không được vượt quá 500 ký tự');
+      return;
+    }
+
+    isCancellingSeriesRef.current = true;
+    setIsCancellingSeries(true);
+    setCancelSeriesError(null);
+    try {
+      const res = await adminBookingApi.cancelBookingSeries(cancelSeriesTarget.id, {
+        reason: trimmed,
+      });
+      if (res.success) {
+        const msg = `Đã hủy ${res.data.cancelledBookings.length} buổi còn lại trong chuỗi.`;
+        showToast(msg, 'success');
+        setActionSuccessMessage(msg);
+        setSeriesModalTarget(res.data.series);
+        setSeriesSkippedReport(res.data.skippedBookings);
+        setCancelSeriesTarget(null);
+        fetchAdminBookings(true);
+      }
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || 'Không thể hủy chuỗi đặt lịch.';
+      setCancelSeriesError(msg);
+      showToast(msg, 'error');
+    } finally {
+      isCancellingSeriesRef.current = false;
+      setIsCancellingSeries(false);
+    }
   };
 
   const handleRescheduleSuccess = (updatedBooking: AdminBookingItem) => {
@@ -382,6 +517,9 @@ export const AdminBookingsPage: React.FC = () => {
     setActionSuccessMessage(msg);
     setRescheduleModalTarget(null);
     fetchAdminBookings(true);
+    if (seriesModalTarget && updatedBooking.seriesId === seriesModalTarget.id) {
+      void loadSeriesModal(seriesModalTarget.id, false);
+    }
   };
 
   const handleSubmitRefund = async (data: RefundBookingSubmitData) => {
@@ -922,6 +1060,7 @@ export const AdminBookingsPage: React.FC = () => {
               onCheckIn={handleCheckIn}
               onRefund={handleOpenRefundModal}
               onReschedule={handleOpenRescheduleModal}
+              onViewSeries={handleOpenSeriesModal}
               pendingBookingId={pendingBookingId}
             />
 
@@ -984,7 +1123,7 @@ export const AdminBookingsPage: React.FC = () => {
         onClose={() => setLifecycleTarget(null)}
       />
 
-      {/* Admin Reschedule Modal (CWB-98) */}
+      {/* Admin Reschedule Modal (CWB-98 / CWB-107) */}
       <RescheduleBookingDialog
         mode="admin"
         isOpen={rescheduleModalTarget !== null}
@@ -992,8 +1131,155 @@ export const AdminBookingsPage: React.FC = () => {
           if (!open) setRescheduleModalTarget(null);
         }}
         booking={rescheduleModalTarget}
+        seriesId={rescheduleModalTarget?.seriesId ?? null}
+        initialScope={rescheduleInitialScope}
         onSuccess={handleRescheduleSuccess}
+        onSeriesSuccess={(result) => {
+          setSeriesModalTarget(result.series);
+          setSeriesSkippedReport(result.skippedBookings);
+          const msg = `Đã đổi lịch ${result.rescheduledBookings.length} buổi trong chuỗi.`;
+          showToast(msg, 'success');
+          setActionSuccessMessage(msg);
+          setRescheduleModalTarget(null);
+          fetchAdminBookings(true);
+        }}
       />
+
+      {/* Admin Series Detail Modal (CWB-107) */}
+      <Dialog
+        open={seriesModalTarget !== null || isLoadingSeriesModal}
+        onOpenChange={(open) => {
+          if (!open && !isLoadingSeriesModal) {
+            setSeriesModalTarget(null);
+            setSeriesSkippedReport([]);
+          }
+        }}
+      >
+        <DialogContent
+          className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"
+          data-testid="admin-series-modal"
+        >
+          <DialogHeader>
+            <DialogTitle>Chi tiết chuỗi đặt lịch định kỳ</DialogTitle>
+            <DialogDescription>
+              {seriesModalTarget
+                ? `Khách hàng: ${seriesModalTarget.customer.name} · Phòng: ${seriesModalTarget.room.name}`
+                : 'Đang tải thông tin chuỗi...'}
+            </DialogDescription>
+          </DialogHeader>
+          {isLoadingSeriesModal && !seriesModalTarget ? (
+            <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
+              <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              Đang tải dữ liệu chuỗi...
+            </div>
+          ) : seriesModalTarget ? (
+            <div className="grid gap-3">
+              <BookingSeriesCard
+                mode="admin"
+                series={seriesModalTarget}
+                isDownloadingIcs={isSeriesIcsDownloading}
+                isCancelling={isCancellingSeries}
+                onDownloadIcs={() => void handleDownloadAdminSeriesIcs(seriesModalTarget.id)}
+                onRescheduleSeries={() => {
+                  const anchor = findFirstEligibleSeriesRescheduleAnchor(
+                    seriesModalTarget.bookings,
+                    'admin',
+                  );
+                  if (anchor) {
+                    setRescheduleInitialScope('series');
+                    setRescheduleModalTarget(anchor);
+                  }
+                }}
+                onCancelSeries={() => {
+                  setCancelSeriesTarget(seriesModalTarget);
+                  setCancelSeriesReason('');
+                  setCancelSeriesValidationError(null);
+                  setCancelSeriesError(null);
+                }}
+              />
+              {seriesSkippedReport.length > 0 && (
+                <div className="rounded-lg border bg-muted/40 p-3 text-xs">
+                  <p className="font-semibold">Các buổi được giữ nguyên:</p>
+                  <ul className="mt-1 list-disc pl-4">
+                    {seriesSkippedReport.map((item) => (
+                      <li key={item.bookingId}>
+                        Buổi {item.seriesIndex ?? '?'} ({item.bookingCode}): {item.reason}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      {/* Admin Cancel Series Modal (CWB-107) */}
+      <Dialog
+        open={cancelSeriesTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && !isCancellingSeries) setCancelSeriesTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-[460px]" data-testid="admin-cancel-series-modal">
+          <DialogHeader>
+            <DialogTitle>Hủy các buổi còn lại trong chuỗi</DialogTitle>
+            <DialogDescription>
+              Hủy mọi buổi đã xác nhận chưa hoàn tất / chưa quá giờ no-show và tự đóng phiên VNPay
+              chờ thanh toán.
+            </DialogDescription>
+          </DialogHeader>
+          {cancelSeriesError && (
+            <p className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+              {cancelSeriesError}
+            </p>
+          )}
+          <form onSubmit={handleSubmitCancelSeries} className="grid gap-4">
+            <Field
+              id="cancelSeriesReasonInput"
+              label={
+                <>
+                  Lý do hủy chuỗi <span className="text-destructive">*</span>
+                </>
+              }
+              error={cancelSeriesValidationError}
+            >
+              <Textarea
+                rows={3}
+                value={cancelSeriesReason}
+                onChange={(e) => {
+                  setCancelSeriesReason(e.target.value);
+                  if (cancelSeriesValidationError) setCancelSeriesValidationError(null);
+                }}
+                placeholder="Nhập lý do hủy chuỗi..."
+                disabled={isCancellingSeries}
+                data-testid="cancel-series-reason-input"
+              />
+            </Field>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setCancelSeriesTarget(null)}
+                disabled={isCancellingSeries}
+              >
+                Đóng
+              </Button>
+              <Button
+                type="submit"
+                variant="destructive"
+                disabled={isCancellingSeries}
+                data-testid="submit-cancel-series-btn"
+              >
+                {isCancellingSeries && (
+                  <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                )}
+                {isCancellingSeries ? 'Đang hủy...' : 'Xác nhận hủy chuỗi'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
