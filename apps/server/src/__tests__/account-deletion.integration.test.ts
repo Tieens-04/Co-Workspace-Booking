@@ -9,10 +9,8 @@ import { generateToken } from '../utils/jwt.util.js';
 import { changePasswordRateLimiter } from '../middlewares/rate-limit.middleware.js';
 import { adminUserRepository } from '../repositories/admin-user.repository.js';
 import { bookingRepository } from '../repositories/booking.repository.js';
-import {
-  emailVerificationRepository,
-  hashVerificationToken,
-} from '../repositories/email-verification.repository.js';
+import { emailVerificationRepository } from '../repositories/email-verification.repository.js';
+import { hashOpaqueToken } from '../utils/token.util.js';
 import {
   ANONYMIZED_FULL_NAME,
   ANONYMIZED_PASSWORD_HASH,
@@ -520,7 +518,7 @@ describe('Account deletion / anonymization POST /api/v1/me/deletion (CWB-88, rea
     await prisma.emailVerificationToken.create({
       data: {
         userId: deletedUser.id,
-        tokenHash: hashVerificationToken(syntheticDeletedToken),
+        tokenHash: hashOpaqueToken(syntheticDeletedToken),
         expiresAt: new Date(Date.now() + HOUR),
       },
     });

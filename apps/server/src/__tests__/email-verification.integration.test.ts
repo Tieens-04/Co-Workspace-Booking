@@ -5,10 +5,8 @@ import { Prisma, Role } from '@prisma/client';
 import app from '../app.js';
 import prisma from '../utils/prisma.util.js';
 import { TestAccounts } from './support/test-accounts.js';
-import {
-  emailVerificationRepository,
-  hashVerificationToken,
-} from '../repositories/email-verification.repository.js';
+import { emailVerificationRepository } from '../repositories/email-verification.repository.js';
+import { hashOpaqueToken } from '../utils/token.util.js';
 import { EmailOutboxService, emailOutboxService } from '../services/email-outbox.service.js';
 import { NotificationService } from '../services/notification.service.js';
 import { hashPassword } from '../utils/password.util.js';
@@ -209,7 +207,7 @@ describe('Email verification integration tests (CWB-87, real MySQL)', () => {
     const tokenRecord = await prisma.emailVerificationToken.findFirstOrThrow({
       where: { userId: user.id },
     });
-    expect(tokenRecord.tokenHash).toBe(hashVerificationToken(token));
+    expect(tokenRecord.tokenHash).toBe(hashOpaqueToken(token));
     expect(tokenRecord.usedAt).toBeNull();
   });
 
@@ -234,7 +232,7 @@ describe('Email verification integration tests (CWB-87, real MySQL)', () => {
 
     // Issue token
     const rawToken = randomBytes(32).toString('base64url');
-    const tokenHash = hashVerificationToken(rawToken);
+    const tokenHash = hashOpaqueToken(rawToken);
     await prisma.emailVerificationToken.create({
       data: {
         userId: user.id,
@@ -362,7 +360,7 @@ describe('Email verification integration tests (CWB-87, real MySQL)', () => {
     createdUserIds.push(user.id);
 
     const rawToken = randomBytes(32).toString('base64url');
-    const tokenHash = hashVerificationToken(rawToken);
+    const tokenHash = hashOpaqueToken(rawToken);
     await prisma.emailVerificationToken.create({
       data: {
         userId: user.id,
@@ -395,7 +393,7 @@ describe('Email verification integration tests (CWB-87, real MySQL)', () => {
 
     // 1. Expired token (expiresAt 10 seconds in the past)
     const expiredRawToken = randomBytes(32).toString('base64url');
-    const expiredTokenHash = hashVerificationToken(expiredRawToken);
+    const expiredTokenHash = hashOpaqueToken(expiredRawToken);
     await prisma.emailVerificationToken.create({
       data: {
         userId: user.id,
@@ -422,7 +420,7 @@ describe('Email verification integration tests (CWB-87, real MySQL)', () => {
 
     // 2. Strict boundary condition: now === expiresAt must reject; now < expiresAt must succeed
     const boundaryRawToken = randomBytes(32).toString('base64url');
-    const boundaryTokenHash = hashVerificationToken(boundaryRawToken);
+    const boundaryTokenHash = hashOpaqueToken(boundaryRawToken);
     const boundaryTime = new Date('2026-11-10T12:00:00.000Z');
 
     await prisma.emailVerificationToken.create({
@@ -559,7 +557,7 @@ describe('Email verification integration tests (CWB-87, real MySQL)', () => {
       where: { userId: user.id },
     });
     expect(remainingTokens).toHaveLength(1);
-    expect(remainingTokens[0].tokenHash).toBe(hashVerificationToken(firstToken));
+    expect(remainingTokens[0].tokenHash).toBe(hashOpaqueToken(firstToken));
     expect(remainingTokens[0].usedAt).not.toBeNull();
   });
 

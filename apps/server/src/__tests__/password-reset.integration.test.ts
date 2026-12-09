@@ -8,8 +8,8 @@ import { comparePassword, hashPassword } from '../utils/password.util.js';
 import { drainBackgroundTasks } from '../utils/background-tasks.util.js';
 import { notificationService } from '../services/notification.service.js';
 import { passwordResetRepository } from '../repositories/password-reset.repository.js';
+import { hashOpaqueToken } from '../utils/token.util.js';
 import {
-  hashResetToken,
   passwordResetService,
   RESET_TOKEN_TTL_MINUTES,
 } from '../services/password-reset.service.js';
@@ -90,7 +90,7 @@ describe('Password reset (CWB-64, real MySQL)', () => {
     const token = tokenFromLastEmail();
 
     const stored = await prisma.passwordResetToken.findFirstOrThrow({ where: { userId: user.id } });
-    expect(stored.tokenHash).toBe(hashResetToken(token));
+    expect(stored.tokenHash).toBe(hashOpaqueToken(token));
     expect(stored.tokenHash).not.toContain(token);
     expect(stored.expiresAt.getTime() - before).toBeGreaterThanOrEqual(
       RESET_TOKEN_TTL_MINUTES * 60_000 - 1000,
@@ -280,7 +280,7 @@ describe('Password reset (CWB-64, real MySQL)', () => {
     });
 
     await passwordResetService.issueAndSend(user.email, now);
-    const freshHash = hashResetToken(tokenFromLastEmail());
+    const freshHash = hashOpaqueToken(tokenFromLastEmail());
 
     const remaining = await prisma.passwordResetToken.findMany({
       where: { userId: user.id },
@@ -325,7 +325,7 @@ describe('Password reset (CWB-64, real MySQL)', () => {
     await prisma.passwordResetToken.create({
       data: {
         userId: deletedUser.id,
-        tokenHash: hashResetToken(syntheticDeletedToken),
+        tokenHash: hashOpaqueToken(syntheticDeletedToken),
         expiresAt: new Date(Date.now() + 10 * 60_000),
       },
     });
@@ -418,7 +418,7 @@ describe('Password reset (CWB-64, real MySQL)', () => {
     expect(JSON.stringify(weakRes.body)).not.toContain(customEmail);
 
     const tokenRow = await prisma.passwordResetToken.findUniqueOrThrow({
-      where: { tokenHash: hashResetToken(validToken) },
+      where: { tokenHash: hashOpaqueToken(validToken) },
     });
     expect(tokenRow.usedAt).toBeNull();
 

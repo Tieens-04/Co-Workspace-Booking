@@ -153,7 +153,9 @@ describe('Dashboard occupancy with real MySQL inventory', () => {
   });
 
   it('excludes room from totalRooms and excludes archived interval from occupancy (AC5)', async () => {
+    const repo = new AdminDashboardRepository();
     const baseline = await read();
+    const baselineSchedule = await repo.getScheduleData('2026-10-14', 1, 100);
 
     // Create room archived at hour 6 (available hours 0-6 = 360 mins)
     const room = await createRoom(RoomStatus.ARCHIVED, start, [
@@ -163,7 +165,10 @@ describe('Dashboard occupancy with real MySQL inventory', () => {
     // Booking within the available window (hours 2 to 4 = 120 mins)
     await createBooking(room.id, 2, 4);
 
-    const result = await read();
+    const [result, afterSchedule] = await Promise.all([
+      read(),
+      repo.getScheduleData('2026-10-14', 1, 100),
+    ]);
 
     // Denominator should only grow by 360 minutes (the 18 hours when ARCHIVED are excluded)
     expect(result.totalPeriodRoomMinutes - baseline.totalPeriodRoomMinutes).toBe(360);
@@ -171,8 +176,18 @@ describe('Dashboard occupancy with real MySQL inventory', () => {
     expect(result.bookedMinutes - baseline.bookedMinutes).toBe(120);
     // Revenue is still counted
     expect(Number(result.actualRevenue) - Number(baseline.actualRevenue)).toBe(100);
-    // Total rooms count in KPI excludes ARCHIVED room
-    expect(result.totalRooms).toBe(baseline.totalRooms);
+    // Total rooms count in schedule summary excludes ARCHIVED room
+    expect(afterSchedule.summary.totalRooms).toBe(baselineSchedule.summary.totalRooms);
+  });
+
+  it('formats room pricePerHour with two decimals in getScheduleData', async () => {
+    const room = await createRoom(RoomStatus.AVAILABLE, start, [
+      { status: RoomStatus.AVAILABLE, effectiveAt: start },
+    ]);
+    const schedule = await new AdminDashboardRepository().getScheduleData('2026-10-14', 1, 100);
+    const created = schedule.rooms.find((r) => r.id === room.id);
+    expect(created).toBeDefined();
+    expect(created!.pricePerHour).toBe('100.00');
   });
 
   it('matches /admin/revenue and revenue.csv across refunds, paid NO_SHOW, maintenance, and archived rooms', async () => {

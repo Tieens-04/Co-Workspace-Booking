@@ -1,16 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  EmailVerificationService,
-  hashVerificationToken,
-} from '../services/email-verification.service.js';
+import { EmailVerificationService } from '../services/email-verification.service.js';
+import { generateOpaqueToken, hashOpaqueToken, OPAQUE_TOKEN_PATTERN } from '../utils/token.util.js';
 import { AuthService } from '../services/auth.service.js';
 
 describe('Email verification unit tests (CWB-87)', () => {
-  it('hashVerificationToken produces 64-char hex sha256', () => {
-    const hash = hashVerificationToken('test-token-123');
+  it('generateOpaqueToken and hashOpaqueToken produce valid 43-char token and 64-char sha256', () => {
+    const token = generateOpaqueToken();
+    expect(token).toMatch(OPAQUE_TOKEN_PATTERN);
+    const hash = hashOpaqueToken('test-token-123');
     expect(hash).toHaveLength(64);
     expect(hash).toMatch(/^[a-f0-9]{64}$/);
-    expect(hashVerificationToken('test-token-123')).toBe(hash);
+    expect(hashOpaqueToken('test-token-123')).toBe(hash);
   });
 
   describe('verifyEmail', () => {
@@ -45,7 +45,7 @@ describe('Email verification unit tests (CWB-87)', () => {
         }),
       );
       expect(mockRepo.consumeToken).toHaveBeenCalledWith(
-        hashVerificationToken(validToken),
+        hashOpaqueToken(validToken),
         evaluationTime,
       );
     });

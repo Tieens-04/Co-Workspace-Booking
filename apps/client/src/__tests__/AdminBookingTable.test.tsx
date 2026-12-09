@@ -240,4 +240,32 @@ describe('AdminBookingTable lifecycle actions', () => {
     expect(screen.queryByTestId('reschedule-booking-btn-ended')).not.toBeInTheDocument();
     expect(screen.queryByTestId('reschedule-booking-btn-completed')).not.toBeInTheDocument();
   });
+
+  it('formats same-day and cross-day Vietnam time ranges consistently', () => {
+    const sameDay: AdminBookingItem = {
+      ...booking('same-day', new Date('2026-10-22T04:00:00.000Z').getTime()),
+      startTime: '2026-10-22T02:00:00.000Z', // 09:00 VN
+      endTime: '2026-10-22T04:00:00.000Z', // 11:00 VN
+    };
+    const midnight: AdminBookingItem = {
+      ...booking('midnight', new Date('2026-10-21T18:00:00.000Z').getTime()),
+      startTime: '2026-10-21T17:00:00.000Z', // 00:00 VN (22/10)
+      endTime: '2026-10-21T18:00:00.000Z', // 01:00 VN (22/10)
+    };
+    const crossDay: AdminBookingItem = {
+      ...booking('cross-day', new Date('2026-10-22T18:00:00.000Z').getTime()),
+      startTime: '2026-10-22T16:00:00.000Z', // 23:00 VN (22/10)
+      endTime: '2026-10-22T18:00:00.000Z', // 01:00 VN (23/10)
+    };
+
+    renderTable([sameDay, midnight, crossDay]);
+
+    expect(screen.getByText('09:00 – 11:00')).toBeInTheDocument();
+    expect(screen.getByText('00:00 – 01:00')).toBeInTheDocument();
+    expect(screen.getAllByText('22/10/2026')).toHaveLength(2);
+    expect(screen.getByText(/(?:23:00.*22\/10\/2026|22\/10\/2026.*23:00)/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/đến\s+.*(?:01:00.*23\/10\/2026|23\/10\/2026.*01:00)/),
+    ).toBeInTheDocument();
+  });
 });

@@ -6,7 +6,7 @@ import { groupBookingsByStatusAndPayment } from './support/booking-group-by.js';
 
 vi.mock('../utils/prisma.util.js', () => {
   const db = {
-    room: { count: vi.fn(), findMany: vi.fn() },
+    room: { count: vi.fn(), findMany: vi.fn(), groupBy: vi.fn() },
     booking: { count: vi.fn(), findMany: vi.fn(), groupBy: vi.fn() },
     $transaction: vi.fn(),
   };
@@ -46,7 +46,6 @@ describe('Dashboard inventory over time', () => {
       async (callback: unknown) =>
         (callback as (db: typeof prisma) => Promise<unknown>)(prisma) as never,
     );
-    vi.mocked(prisma.room.count).mockResolvedValue(1);
     vi.mocked(prisma.booking.count).mockResolvedValue(1);
     vi.mocked(prisma.room.findMany).mockResolvedValue([room()] as never);
     vi.mocked(prisma.booking.findMany).mockResolvedValue([booking()] as never);
@@ -58,9 +57,9 @@ describe('Dashboard inventory over time', () => {
   });
 
   it('excludes maintenance bookings from occupancy but preserves paid revenue and counts', async () => {
-    vi.mocked(prisma.room.count).mockResolvedValue(0);
     vi.mocked(prisma.room.findMany).mockResolvedValue([room(RoomStatus.MAINTENANCE)] as never);
     const result = await read();
+    expect(prisma.room.count).not.toHaveBeenCalled();
     expect(result.bookedMinutes).toBe(0);
     expect(result.totalPeriodRoomMinutes).toBe(0);
     expect(result.actualRevenue).toBe('100.00');
@@ -72,7 +71,6 @@ describe('Dashboard inventory over time', () => {
     fixture.status = RoomStatus.MAINTENANCE;
     fixture.statusHistory.push({ status: RoomStatus.MAINTENANCE, effectiveAt: at(24) });
     vi.mocked(prisma.room.findMany).mockResolvedValue([fixture] as never);
-    vi.mocked(prisma.room.count).mockResolvedValue(0);
     const result = await read();
     expect(result.bookedMinutes).toBe(120);
     expect(result.totalPeriodRoomMinutes).toBe(1440);
@@ -102,10 +100,10 @@ describe('Dashboard inventory over time', () => {
   });
 
   it('returns zero with no rooms', async () => {
-    vi.mocked(prisma.room.count).mockResolvedValue(0);
     vi.mocked(prisma.room.findMany).mockResolvedValue([]);
     vi.mocked(prisma.booking.findMany).mockResolvedValue([]);
     const result = await read();
+    expect(prisma.room.count).not.toHaveBeenCalled();
     expect(result.totalPeriodRoomMinutes).toBe(0);
     expect(result.bookedMinutes).toBe(0);
   });
@@ -150,5 +148,24 @@ describe('Dashboard inventory over time', () => {
     });
     expect(result.totalPeriodRoomMinutes).toBe(144 * 60);
     expect(result.bookedMinutes).toBe(180);
+  });
+
+  it('formats room pricePerHour with two decimals in getScheduleData', async () => {
+    vi.mocked(prisma.room.groupBy).mockResolvedValue([
+      { status: RoomStatus.AVAILABLE, _count: { _all: 1 } },
+    ] as never);
+    vi.mocked(prisma.room.findMany).mockResolvedValue([
+      {
+        id: 'room-1',
+        name: 'Focus Room',
+        capacity: 4,
+        pricePerHour: new Prisma.Decimal('100'),
+        status: RoomStatus.AVAILABLE,
+        bookings: [],
+      },
+    ] as never);
+
+    const schedule = await new AdminDashboardRepository().getScheduleData('2026-10-14', 1, 20);
+    expect(schedule.rooms[0].pricePerHour).toBe('100.00');
   });
 });

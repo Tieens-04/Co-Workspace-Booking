@@ -10,7 +10,6 @@ import { AdminBookingItem } from '../types/admin-booking';
 import {
   formatVnDate,
   formatVnDateTimeLocal,
-  getCoveredVnDates,
   getVietnamTodayString,
   isWithinOperatingHours,
 } from '../utils/bookingTime';
@@ -328,8 +327,8 @@ describe('AdminGuestBookingForm Component Tests', () => {
 
     expect(screen.getByText(/Khung giờ này đã có người đặt/i)).toBeInTheDocument();
 
-    // Verify availability was refreshed after conflict for all covered dates (N1 Regression)
-    const coveredDates = getCoveredVnDates(slot.startDate, slot.endDate);
+    // Verify availability was refreshed after conflict for the selected date (N1 Regression)
+    const coveredDates = [formatVnDate(slot.startDate)];
     await waitFor(() => {
       const callsAfterSubmit = vi
         .mocked(roomApi.getAvailability)

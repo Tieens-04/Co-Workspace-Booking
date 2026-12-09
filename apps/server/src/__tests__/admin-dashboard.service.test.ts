@@ -23,7 +23,6 @@ describe('AdminDashboardService (Business Logic & Calculations)', () => {
       // Total booked minutes = 360 min. Occupancy rate = 360 / 2880 * 100 = 12.5%
       // Actual revenue = 300,000. Potential revenue = 900,000. Unpaid revenue = 600,000.
       mockRepo.getKpiData.mockResolvedValue({
-        totalAvailableRooms: 2,
         todayBookingsCount: 3,
         periodBookingsCount: 3,
         bookedMinutes: 360,
@@ -58,7 +57,6 @@ describe('AdminDashboardService (Business Logic & Calculations)', () => {
 
     it('handles zero available rooms gracefully without division by zero', async () => {
       mockRepo.getKpiData.mockResolvedValue({
-        totalAvailableRooms: 0,
         todayBookingsCount: 0,
         periodBookingsCount: 0,
         bookedMinutes: 0,
