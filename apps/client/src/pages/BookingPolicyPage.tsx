@@ -50,13 +50,13 @@ export function BookingPolicyPage() {
     >
       <section className="grid gap-4">
         <h2 className="text-h2">1. Quy định thời gian đặt phòng</h2>
-        <dl className="grid gap-3 rounded-xl border bg-card p-5 sm:grid-cols-2">
+        <dl className="bento-card grid gap-3 p-5 sm:grid-cols-2">
           {rules.map((rule) => (
-            <div key={rule.label} className="grid gap-1 border-b pb-3 last:border-b-0 last:pb-0">
-              <dt className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
+            <div key={rule.label} className="grid gap-1 border-b border-border/70 pb-3 last:border-b-0 last:pb-0">
+              <dt className="font-mono text-xs font-normal tracking-wider text-muted-foreground uppercase">
                 {rule.label}
               </dt>
-              <dd className="text-sm font-medium text-foreground tabular-nums">{rule.value}</dd>
+              <dd className="font-mono text-sm font-normal text-foreground tabular-nums">{rule.value}</dd>
             </div>
           ))}
         </dl>

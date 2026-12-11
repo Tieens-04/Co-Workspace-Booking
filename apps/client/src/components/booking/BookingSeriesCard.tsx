@@ -46,16 +46,16 @@ export const BookingSeriesCard: React.FC<BookingSeriesCardProps> = ({
 
   return (
     <section
-      className="grid gap-4 rounded-xl border bg-card p-5 text-card-foreground sm:p-6"
+      className="bento-card grid gap-4 p-5 text-card-foreground sm:p-6"
       aria-labelledby="booking-series-card-heading"
       data-testid="booking-series-card"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b pb-4">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
         <div className="grid gap-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2
               id="booking-series-card-heading"
-              className="flex items-center gap-2 text-h3 font-bold"
+              className="flex items-center gap-2 text-h3 font-normal"
             >
               <Repeat aria-hidden="true" className="size-4 text-primary" />
               Chuỗi Lịch Định Kỳ
@@ -99,13 +99,15 @@ export const BookingSeriesCard: React.FC<BookingSeriesCardProps> = ({
             <li
               key={session.id}
               data-testid={`series-session-row-${session.id}`}
-              className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-sm ${
-                isCurrent ? 'border-primary/50 bg-primary/5' : 'bg-background'
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-[16px] border px-3.5 py-3 text-sm ${
+                isCurrent
+                  ? 'border-primary/50 bg-primary/5'
+                  : 'border-border bg-surface-elevated'
               }`}
             >
               <div className="grid min-w-0 gap-0.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold tabular-nums">
+                  <span className="font-mono font-medium tabular-nums">
                     Buổi {index} · {session.bookingCode}
                   </span>
                   {isCurrent && (
@@ -122,7 +124,7 @@ export const BookingSeriesCard: React.FC<BookingSeriesCardProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold tabular-nums">
+                <span className="font-mono text-xs font-medium tabular-nums">
                   {formatCurrency(session.totalAmount)}
                 </span>
                 <StatusBadge kind="booking" status={session.status} />

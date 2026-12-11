@@ -107,14 +107,14 @@ export const LoginPage: React.FC = () => {
     <Stagger stagger={0.06} className="grid gap-8">
       <StaggerItem className="grid gap-3">
         <p className="eyebrow">Chào mừng trở lại</p>
-        <h1 className="text-h1 font-bold tracking-[-0.035em]">Đăng nhập tài khoản</h1>
+        <h1 className="text-h1 font-normal tracking-[-0.025em]">Đăng nhập tài khoản</h1>
         <p className="text-[0.9375rem] text-muted-foreground">
           Nhập thông tin xác thực để truy cập hệ thống
         </p>
       </StaggerItem>
 
       <StaggerItem>
-        <Card className="gap-5 px-6 py-7 shadow-soft sm:px-8">
+        <Card className="glass-panel gap-5 rounded-[24px] px-6 py-7 sm:px-8">
           <AnimatePresence mode="wait">
             {showSessionNotice && (
               <m.div
@@ -212,7 +212,7 @@ export const LoginPage: React.FC = () => {
               Quên mật khẩu?
             </Link>
 
-            <Button type="submit" size="lg" className="mt-1 w-full" disabled={isSubmitting}>
+            <Button type="submit" variant="glass" size="lg" className="mt-1 w-full" disabled={isSubmitting}>
               {isSubmitting && <LoaderCircle aria-hidden="true" className="animate-spin" />}
               {isSubmitting ? 'Đang đăng nhập...' : 'Đăng nhập'}
             </Button>

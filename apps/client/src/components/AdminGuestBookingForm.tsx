@@ -70,8 +70,8 @@ export interface GuestFormErrors {
   general?: string;
 }
 
-const FIELDSET_CLASS = 'min-w-0 rounded-lg border p-4 sm:p-5';
-const LEGEND_CLASS = '-ml-1.5 px-1.5 text-sm font-semibold';
+const FIELDSET_CLASS = 'min-w-0 rounded-[16px] border border-border p-4 sm:p-5';
+const LEGEND_CLASS = '-ml-1.5 px-1.5 font-mono text-xs font-medium uppercase tracking-wide text-muted-foreground';
 
 export const AdminGuestBookingForm: React.FC<AdminGuestBookingFormProps> = ({
   onBookingCreated,
@@ -1006,7 +1006,7 @@ export const AdminGuestBookingForm: React.FC<AdminGuestBookingFormProps> = ({
   };
 
   return (
-    <Card className="gap-0 py-0">
+    <Card className="bento-card gap-0 py-0">
       <div
         className="flex cursor-pointer flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6"
         onClick={onToggleOpen}
@@ -1014,11 +1014,11 @@ export const AdminGuestBookingForm: React.FC<AdminGuestBookingFormProps> = ({
         <div className="flex min-w-0 items-center gap-3">
           <span
             aria-hidden="true"
-            className="grid size-9 shrink-0 place-items-center rounded-md bg-primary/10 text-primary"
+            className="grid size-9 shrink-0 place-items-center rounded-[12px] border border-border bg-surface-elevated text-primary"
           >
             <UserPlus className="size-4" />
           </span>
-          <h2 id="guest-booking-title" className="text-lg leading-snug font-semibold sm:text-h3">
+          <h2 id="guest-booking-title" className="text-lg leading-snug font-normal sm:text-h3">
             Đặt Phòng Hộ Khách Hàng
           </h2>
         </div>

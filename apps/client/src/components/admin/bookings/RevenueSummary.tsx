@@ -25,7 +25,7 @@ function RevenueFigure({ icon: Icon, label, value, valueTestId, meta }: RevenueF
       </p>
       <strong
         data-testid={valueTestId}
-        className="text-[1.5rem] leading-tight font-bold tracking-[-0.02em] tabular-nums sm:text-[1.75rem]"
+        className="font-mono text-[1.5rem] leading-tight font-normal tracking-[-0.02em] tabular-nums sm:text-[1.75rem]"
       >
         {value}
       </strong>
@@ -63,7 +63,7 @@ export function RevenueSummary({ data, error }: RevenueSummaryProps) {
         <section
           aria-label="Tổng quan doanh thu"
           data-testid="revenue-summary-card"
-          className="grid divide-y rounded-xl border bg-card md:grid-cols-3 md:divide-x md:divide-y-0"
+          className="bento-card grid divide-y divide-border md:grid-cols-3 md:divide-x md:divide-y-0"
         >
           <RevenueFigure
             icon={Wallet}

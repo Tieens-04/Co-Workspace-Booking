@@ -23,7 +23,7 @@ export const BookingSummary: React.FC<BookingSummaryProps> = ({
     <DetailList className={className}>
       <DetailRow label="Mã đặt phòng">
         <strong
-          className="font-semibold tracking-wide tabular-nums"
+          className="font-mono font-medium tracking-wide tabular-nums"
           data-testid="booking-code-value"
         >
           {booking.bookingCode}
@@ -44,7 +44,7 @@ export const BookingSummary: React.FC<BookingSummaryProps> = ({
       </DetailRow>
 
       <DetailRow label="Tổng tiền">
-        <strong className="font-semibold tabular-nums" data-testid="booking-total-value">
+        <strong className="font-mono font-medium tabular-nums" data-testid="booking-total-value">
           {formatCurrency(booking.totalAmount)}
         </strong>
       </DetailRow>

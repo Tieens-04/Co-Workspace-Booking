@@ -1,6 +1,5 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useMemo } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { ScrollTrigger } from '@/lib/gsap';
 import { useSmoothScroll } from '@/components/editorial/useSmoothScroll';
 import { AmenitiesBlock } from '../components/landing/AmenitiesBlock';
 import { BookingSteps } from '../components/landing/BookingSteps';
@@ -41,30 +40,12 @@ function Landing() {
     [fetchedRooms],
   );
   const heroRoom = rooms.find((room) => Boolean(room.coverImage));
-  const rootRef = useRef<HTMLDivElement>(null);
 
-  // Inertial wheel scrolling on this long editorial page; ScrollTrigger follows Lenis.
-  useSmoothScroll(ScrollTrigger.update);
-
-  // Sections change height when data arrives (skeleton → cards, amenities appear). Re-measure
-  // scroll-reveal start points then, or reveals near the bottom could sit past max scroll.
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!root || typeof ResizeObserver !== 'function') return;
-    let frame = 0;
-    const observer = new ResizeObserver(() => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => ScrollTrigger.refresh());
-    });
-    observer.observe(root);
-    return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-    };
-  }, []);
+  // Inertial wheel scrolling on this long landing page.
+  useSmoothScroll();
 
   return (
-    <div ref={rootRef}>
+    <div>
       <Hero room={heroRoom} status={status} />
       <PrinciplesRow />
       <FeaturedSpaces rooms={rooms} status={status} onRetry={retry} />

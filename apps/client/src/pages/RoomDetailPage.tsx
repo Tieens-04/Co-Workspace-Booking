@@ -172,7 +172,7 @@ export const RoomDetailPage: React.FC = () => {
           <header className="flex flex-col gap-4 border-b pb-6 sm:flex-row sm:items-end sm:justify-between">
             <div className="grid min-w-0 gap-3">
               <p className="eyebrow">Không gian làm việc</p>
-              <h1 className="text-display-lg font-bold wrap-anywhere">{activeRoom.name}</h1>
+              <h1 className="text-display-lg font-normal wrap-anywhere">{activeRoom.name}</h1>
             </div>
             <StatusBadge
               kind="room"
@@ -215,22 +215,22 @@ export const RoomDetailPage: React.FC = () => {
                 onImageError={handleImageError}
               />
 
-              <dl className="mt-10 grid grid-cols-2 border-t md:grid-cols-4">
+              <dl className="mt-10 grid grid-cols-2 gap-4 md:grid-cols-4">
                 {[
                   { label: 'Giá thuê theo giờ', value: formatVnd(activeRoom.pricePerHour) },
                   { label: 'Sức chứa tối đa', value: `${activeRoom.capacity} người` },
                   { label: 'Thời lượng mỗi lượt', value: '1 – 8 giờ' },
                   { label: 'Bước đặt', value: '30 phút' },
                 ].map((spec) => (
-                  <div key={spec.label} className="grid content-start gap-1.5 border-b py-4 pr-4">
+                  <div key={spec.label} className="bento-card grid content-start gap-1.5 p-4">
                     <dt className="text-[0.8125rem] text-muted-foreground">{spec.label}</dt>
-                    <dd className="text-lg font-bold tabular-nums">{spec.value}</dd>
+                    <dd className="font-mono text-lg font-normal tabular-nums">{spec.value}</dd>
                   </div>
                 ))}
               </dl>
 
-              <section className="mt-12 grid gap-4 border-t pt-8" aria-labelledby="room-desc">
-                <h2 id="room-desc" className="text-h3 font-bold">
+              <section className="mt-12 grid gap-4 border-t border-border pt-8" aria-labelledby="room-desc">
+                <h2 id="room-desc" className="text-h3 font-normal">
                   Mô tả phòng
                 </h2>
                 <p className="max-w-[65ch] text-[1.0625rem] leading-relaxed text-foreground">
@@ -240,10 +240,10 @@ export const RoomDetailPage: React.FC = () => {
                 </p>
               </section>
 
-              <section className="mt-12 grid gap-5 border-t pt-8" aria-labelledby="room-amenities">
-                <h2 id="room-amenities" className="text-h3 font-bold">
+              <section className="mt-12 grid gap-5 border-t border-border pt-8" aria-labelledby="room-amenities">
+                <h2 id="room-amenities" className="text-h3 font-normal">
                   Tiện ích sẵn có{' '}
-                  <span className="font-medium text-muted-foreground tabular-nums">
+                  <span className="font-mono font-normal text-muted-foreground tabular-nums">
                     ({activeRoom.amenities.length})
                   </span>
                 </h2>
@@ -252,13 +252,13 @@ export const RoomDetailPage: React.FC = () => {
                     {activeRoom.amenities.map((amenity) => (
                       <li
                         key={amenity.id}
-                        className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3.5 rounded-xl border bg-card p-4"
+                        className="bento-card grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3.5 p-4"
                       >
-                        <span className="grid size-10 place-items-center rounded-lg bg-muted text-primary">
+                        <span className="grid size-10 place-items-center rounded-[12px] border border-border bg-surface-elevated text-primary">
                           <AmenityIcon icon={amenity.icon} className="size-5" />
                         </span>
                         <div className="grid gap-0.5">
-                          <p className="text-[0.9375rem] font-semibold">{amenity.name}</p>
+                          <p className="text-[0.9375rem] font-medium">{amenity.name}</p>
                           {amenity.description && (
                             <p className="text-[0.8125rem] text-muted-foreground">
                               {amenity.description}
@@ -275,8 +275,8 @@ export const RoomDetailPage: React.FC = () => {
                 )}
               </section>
 
-              <section className="mt-12 grid gap-4 border-t pt-8" aria-labelledby="room-rules">
-                <h2 id="room-rules" className="text-h3 font-bold">
+              <section className="mt-12 grid gap-4 border-t border-border pt-8" aria-labelledby="room-rules">
+                <h2 id="room-rules" className="text-h3 font-normal">
                   Quy định đặt chỗ
                 </h2>
                 <ul className="grid max-w-[65ch] gap-3">
@@ -299,7 +299,7 @@ export const RoomDetailPage: React.FC = () => {
               tabIndex={-1}
               aria-label="Khu vực đặt phòng"
               // A panel taller than the viewport scrolls itself, so submit stays reachable.
-              className="min-w-0 scroll-mt-24 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:overscroll-contain"
+              className="min-w-0 scroll-mt-24 rounded-[24px] outline-none focus-visible:ring-2 focus-visible:ring-ring lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:overscroll-contain"
             >
               <BookingForm
                 roomId={activeRoom.id}

@@ -1,8 +1,8 @@
 import { DrawRule } from '@/components/editorial/DrawRule';
-import { Reveal } from '@/components/editorial/Reveal';
 import { SplitReveal } from '@/components/editorial/SplitReveal';
+import { ScrollReveal } from '@/components/motion/ScrollReveal';
 
-/** The real customer flow: room detail → time grid → review → booking code, pay at the counter. */
+/** The real customer flow: room detail -> time grid -> review -> booking code, pay at the counter. */
 const STEPS = [
   {
     title: 'Chọn không gian',
@@ -22,50 +22,48 @@ const STEPS = [
   },
 ] as const;
 
-/** Ruled four-step process: the rule draws in, big numbers rise out of their line, text follows. */
+/** Four-step Bento process strip. */
 export function BookingSteps() {
   return (
-    <section aria-labelledby="landing-steps-title" className="py-24 md:py-32">
-      <div className="container-page grid gap-12 md:gap-16">
-        <header className="grid gap-4 lg:grid-cols-12 lg:gap-12">
-          <p className="eyebrow lg:col-span-3 lg:pt-4">Cách đặt chỗ</p>
+    <section aria-labelledby="landing-steps-title" className="py-16 md:py-24">
+      <div className="container-page grid gap-10 md:gap-12">
+        <DrawRule />
+        <header className="grid gap-4 lg:grid-cols-12 lg:gap-10">
+          <p className="eyebrow lg:col-span-3 lg:pt-3">Cách đặt chỗ</p>
           <SplitReveal
             as="h2"
             id="landing-steps-title"
             by="words"
-            className="text-display-lg lg:col-span-7"
+            duration={0.48}
+            className="text-display-lg font-normal lg:col-span-7"
           >
             Đặt chỗ trong bốn bước.
           </SplitReveal>
         </header>
-        <div>
-          <DrawRule />
-          <ol className="grid sm:grid-cols-2 lg:grid-cols-4">
-            {STEPS.map((step, index) => (
-              <li
-                key={step.title}
-                className="grid content-start gap-4 border-t py-8 first:border-t-0 sm:pr-8 sm:[&:nth-child(-n+2)]:border-t-0 lg:border-t-0 lg:pr-10"
+        <ol className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {STEPS.map((step, index) => (
+            <li key={step.title} className="min-w-0">
+              <ScrollReveal
+                variant="card"
+                delayMs={index * 60}
+                className="bento-card flex h-full flex-col gap-4 p-6"
               >
-                <SplitReveal
-                  as="span"
-                  by="chars"
-                  delay={index * 0.12}
-                  duration={1.1}
+                <span
                   aria-hidden="true"
-                  className="block text-display-lg font-semibold tabular-nums text-muted-foreground"
+                  className="w-fit rounded-full border border-border bg-surface-elevated px-3 py-1 font-mono text-xs font-medium text-foreground tabular-nums"
                 >
                   {String(index + 1).padStart(2, '0')}
-                </SplitReveal>
-                <Reveal y={16} duration={0.7} delay={0.15 + index * 0.12} className="grid gap-4">
-                  <h3 className="text-h3">{step.title}</h3>
-                  <p className="max-w-[34ch] text-[0.9375rem] leading-relaxed text-muted-foreground">
+                </span>
+                <div className="grid gap-2">
+                  <h3 className="text-h3 font-normal">{step.title}</h3>
+                  <p className="text-[0.9375rem] leading-relaxed text-muted-foreground">
                     {step.body}
                   </p>
-                </Reveal>
-              </li>
-            ))}
-          </ol>
-        </div>
+                </div>
+              </ScrollReveal>
+            </li>
+          ))}
+        </ol>
       </div>
     </section>
   );

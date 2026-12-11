@@ -106,7 +106,7 @@ export function RoomFilters({
     <div className="grid gap-6">
       {(showTitle || hasActiveFilters) && (
         <div className="flex min-h-8 items-baseline justify-between gap-3">
-          {showTitle && <h2 className="text-xl leading-snug">Bộ lọc tìm kiếm</h2>}
+          {showTitle && <h2 className="text-xl font-normal leading-snug">Bộ lọc tìm kiếm</h2>}
           {hasActiveFilters && (
             <Button
               type="button"
@@ -292,7 +292,7 @@ export function RoomFilters({
             {amenities.map((amenity) => (
               <label
                 key={amenity.id}
-                className="-mx-2 flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors duration-150 hover:bg-muted"
+                className="-mx-2 flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-sm transition-colors duration-150 hover:bg-surface-elevated"
               >
                 <Checkbox
                   checked={selectedAmenityIds.includes(amenity.id)}

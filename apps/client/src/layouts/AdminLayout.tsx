@@ -14,8 +14,8 @@ import {
   Store,
   Users,
 } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { StatusBadge } from '@/components/common/StatusBadge';
 import {
   Sheet,
   SheetContent,
@@ -24,7 +24,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet';
-import { enterTransition } from '@/lib/motion';
+import { DURATION, EASE_EDITORIAL } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 import { useAuth } from '../hooks/useAuth';
 import { BrandMark } from '../components/BrandMark';
@@ -98,15 +98,15 @@ function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
           data-testid={testId}
           className={({ isActive }) =>
             cn(
-              'relative flex h-10 items-center gap-3 rounded-md px-3 text-sm text-muted-foreground transition-[background-color,color] duration-150 ease-editorial hover:text-foreground motion-reduce:transition-none',
+              'relative flex h-10 items-center gap-2.5 rounded-[12px] border border-transparent px-3 text-[0.9375rem] font-normal text-muted-foreground transition-[background-color,border-color,color] duration-150 ease-editorial hover:text-foreground motion-reduce:transition-none',
               isActive
-                ? 'bg-primary/10 font-semibold text-primary hover:text-primary before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-primary'
-                : 'hover:bg-muted/70',
+                ? 'border-border bg-surface-elevated text-foreground before:h-[18px] before:w-[3px] before:shrink-0 before:rounded-full before:bg-foreground'
+                : 'hover:bg-surface-elevated/60',
             )
           }
         >
-          <Icon aria-hidden="true" className="size-4" />
-          <span>{label}</span>
+          <Icon aria-hidden="true" className="size-4 shrink-0" />
+          <span className="truncate">{label}</span>
         </NavLink>
       ))}
     </nav>
@@ -120,8 +120,8 @@ function useSectionLabel(pathname: string): string {
 }
 
 /**
- * Admin shell: sticky sidebar on large screens, one compact header for every breakpoint
- * (menu sheet + wordmark below `lg`, section breadcrumb on `lg`), data-width content.
+ * Admin operations shell (Figma Admin Sidebar `10:12`):
+ * Sticky matte bento sidebar on desktop (`lg+`), floating Liquid Glass top bar, calm data density.
  */
 export function AdminLayout() {
   const { principal, logout } = useAuth();
@@ -131,64 +131,68 @@ export function AdminLayout() {
   const sectionLabel = useSectionLabel(location.pathname);
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
+    <div className="min-h-dvh bg-background lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
       <SkipLink />
       <ScrollToTop />
-      <aside className="sticky top-0 hidden h-dvh flex-col border-r bg-card lg:flex">
-        <div className="flex h-14 items-center justify-between gap-2 border-b px-5">
-          <BrandMark to="/admin/dashboard" compact />
-          <Badge
-            variant="outline"
-            className="rounded-sm border-primary/40 px-1.5 text-[0.625rem] font-semibold tracking-[0.08em] text-primary"
-          >
-            ADMIN
-          </Badge>
-        </div>
-        <div className="flex-1 overflow-y-auto px-3 py-5">
-          <p className="eyebrow mb-2 px-3 text-[0.6875rem]">Quản trị</p>
-          <AdminNav />
-        </div>
-        <div className="grid gap-2 border-t p-3">
-          <div className="flex min-w-0 items-center gap-3 px-2 py-1">
-            <span
-              aria-hidden="true"
-              className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary uppercase"
-            >
-              {(displayName || 'A').charAt(0)}
-            </span>
-            <div className="min-w-0">
-              {/* Tokens may omit name/email; fall back to the role instead of an empty line. */}
-              <p className="truncate text-sm font-semibold">{displayName || 'Quản trị viên'}</p>
-              {displayName && (
-                <p className="truncate text-xs text-muted-foreground">Quản trị viên</p>
-              )}
-            </div>
+      <aside className="sticky top-0 hidden h-dvh flex-col justify-between border-r border-border bg-card lg:flex">
+        <div className="flex flex-col gap-6 overflow-y-auto px-4 py-5">
+          <div className="flex items-center justify-between gap-2">
+            <BrandMark to="/admin/dashboard" compact />
+            <StatusBadge kind="booking" status="CONFIRMED" label="ADMIN" />
           </div>
-          <div className="flex items-center gap-1">
-            <Button asChild variant="ghost" size="sm" className="flex-1 justify-start">
-              <NavLink to="/">
-                <Store aria-hidden="true" />
-                Trang khách
-              </NavLink>
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Đăng xuất"
-              onClick={() => logout('userAction')}
-            >
-              <LogOut aria-hidden="true" />
-            </Button>
+          <div className="grid gap-1.5">
+            <p className="px-3 font-mono text-[0.6875rem] tracking-[0.04em] text-muted-foreground uppercase">
+              Quản trị hệ thống
+            </p>
+            <AdminNav />
+          </div>
+        </div>
+        <div className="grid gap-2 p-4 pt-2">
+          <div className="grid gap-3 rounded-[16px] border border-border bg-surface-elevated p-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span
+                aria-hidden="true"
+                className="grid size-8 shrink-0 place-items-center rounded-full bg-primary-soft font-mono text-xs font-medium text-primary-ink uppercase"
+              >
+                {(displayName || 'A').charAt(0)}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-normal text-foreground">
+                  {displayName || 'Quản trị viên'}
+                </p>
+                {displayName && (
+                  <p className="truncate font-mono text-[0.6875rem] text-muted-foreground">
+                    Quản trị viên
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-1 border-t border-border pt-2">
+              <Button asChild variant="ghost" size="sm" className="h-8 flex-1 justify-start px-2">
+                <NavLink to="/">
+                  <Store aria-hidden="true" />
+                  Trang khách
+                </NavLink>
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Đăng xuất"
+                onClick={() => logout('userAction')}
+              >
+                <LogOut aria-hidden="true" />
+              </Button>
+            </div>
           </div>
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b bg-background/85 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-glass-surface-bright px-4 backdrop-blur-md sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-1 lg:hidden">
             <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
               <SheetTrigger asChild>
-                <Button variant="ghost" size="icon" className="-ml-2" aria-label="Mở menu quản trị">
+                <Button variant="ghost" size="icon-sm" className="-ml-1" aria-label="Mở menu quản trị">
                   <Menu aria-hidden="true" />
                 </Button>
               </SheetTrigger>
@@ -223,12 +227,12 @@ export function AdminLayout() {
             <BrandMark to="/admin/dashboard" compact />
           </div>
 
-          <p className="hidden min-w-0 items-center gap-2 text-sm lg:flex">
+          <p className="hidden min-w-0 items-center gap-2 font-mono text-xs tracking-[0.04em] uppercase lg:flex">
             <span className="text-muted-foreground">Quản trị</span>
             <span aria-hidden="true" className="text-muted-foreground">
               /
             </span>
-            <span className="truncate font-semibold">{sectionLabel}</span>
+            <span className="truncate text-foreground">{sectionLabel}</span>
           </p>
 
           <div className="flex items-center gap-2">
@@ -242,10 +246,10 @@ export function AdminLayout() {
           <RouteSuspense>
             <m.div
               key={location.pathname}
-              className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8"
+              className="container-admin py-6 sm:py-8"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              transition={enterTransition}
+              transition={{ duration: DURATION.terminal, ease: EASE_EDITORIAL }}
             >
               <Outlet />
             </m.div>

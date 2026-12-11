@@ -316,9 +316,9 @@ export const AccountPage: React.FC = () => {
         <>
           {profile.emailVerifiedAt === null && <EmailVerificationNotice className="mt-8" />}
           <div className="mt-8 grid gap-6 lg:grid-cols-2">
-            <Card className="p-5 sm:p-6">
+            <Card className="bento-card p-5 sm:p-6">
               <form noValidate onSubmit={handleProfileSubmit} data-testid="account-profile-form">
-                <h2 className="text-lg font-semibold">Hồ sơ</h2>
+                <h2 className="text-lg font-normal">Hồ sơ</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Email đăng nhập: <strong className="text-foreground">{profile.email}</strong> ·
                   Vai trò {profile.role}
@@ -365,7 +365,7 @@ export const AccountPage: React.FC = () => {
                       Đã lưu thay đổi.
                     </p>
                   )}
-                  <Button type="submit" disabled={isSavingProfile} className="justify-self-start">
+                  <Button type="submit" variant="glass" disabled={isSavingProfile} className="justify-self-start">
                     {isSavingProfile && <Loader2 aria-hidden="true" className="animate-spin" />}
                     {isSavingProfile ? 'Đang lưu…' : 'Lưu thông tin'}
                   </Button>
@@ -373,9 +373,9 @@ export const AccountPage: React.FC = () => {
               </form>
             </Card>
 
-            <Card className="p-5 sm:p-6">
+            <Card className="bento-card p-5 sm:p-6">
               <form noValidate onSubmit={handlePasswordSubmit} data-testid="account-password-form">
-                <h2 className="text-lg font-semibold">Đổi mật khẩu</h2>
+                <h2 className="text-lg font-normal">Đổi mật khẩu</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Phiên hiện tại tiếp tục với mật khẩu mới. Mọi thiết bị khác sẽ bị đăng xuất.
                 </p>
@@ -471,8 +471,8 @@ export const AccountPage: React.FC = () => {
               </form>
             </Card>
 
-            <Card className="p-5 sm:p-6 lg:col-span-2" data-testid="account-sessions">
-              <h2 className="text-lg font-semibold">Phiên đăng nhập</h2>
+            <Card className="bento-card p-5 sm:p-6 lg:col-span-2" data-testid="account-sessions">
+              <h2 className="text-lg font-normal">Phiên đăng nhập</h2>
               <p className="mt-1 text-sm text-muted-foreground">
                 Đăng xuất tài khoản khỏi mọi thiết bị và trình duyệt, kể cả thiết bị này. Bạn sẽ cần
                 đăng nhập lại.
@@ -526,10 +526,10 @@ export const AccountPage: React.FC = () => {
 
             {profile.role === 'CUSTOMER' && (
               <Card
-                className="border-destructive/40 p-5 sm:p-6 lg:col-span-2"
+                className="bento-card border-destructive/40 p-5 sm:p-6 lg:col-span-2"
                 data-testid="account-delete-section"
               >
-                <h2 className="text-lg font-semibold text-destructive">Xóa tài khoản</h2>
+                <h2 className="text-lg font-normal text-destructive">Xóa tài khoản</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Email, họ tên và số điện thoại sẽ bị xóa vĩnh viễn và bạn không thể đăng nhập lại.
                   Lịch sử đặt phòng được giữ ở dạng ẩn danh cho mục đích kế toán. Bạn cần hủy mọi

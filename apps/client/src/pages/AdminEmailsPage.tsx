@@ -8,6 +8,7 @@ import { Pagination } from '@/components/common/Pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { TerminalCursor } from '@/components/motion/ScrollReveal';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useToast } from '../hooks/useToast';
 import {
@@ -131,7 +132,7 @@ export const AdminEmailsPage: React.FC = () => {
         description="Trạng thái gửi email xác nhận, nhắc lịch, cảnh báo phòng không khả dụng và hủy đặt phòng. Hệ thống tự gửi lại khi lỗi; email thất bại hoặc bị bỏ qua có thể được gửi lại thủ công."
       />
 
-      <div className="grid max-w-xl gap-4 sm:grid-cols-2">
+      <div className="bento-card grid max-w-2xl gap-4 p-5 sm:grid-cols-2">
         <Field id="email-kind-filter" label="Loại email">
           <NativeSelect
             value={kind}
@@ -169,7 +170,7 @@ export const AdminEmailsPage: React.FC = () => {
       </div>
 
       <section aria-labelledby="email-list-title" className="grid gap-4">
-        <h2 id="email-list-title" className="text-lg font-semibold">
+        <h2 id="email-list-title" className="text-lg font-normal">
           Email gần nhất
         </h2>
         {isLoading && (
@@ -189,44 +190,54 @@ export const AdminEmailsPage: React.FC = () => {
           />
         )}
         {!isLoading && !loadError && items.length > 0 && (
-          <ul className="divide-y rounded-lg border bg-card" data-testid="email-list">
+          <ul className="grid gap-4" data-testid="email-list">
             {items.map((item) => (
               <li
                 key={item.id}
-                className="flex flex-wrap items-center gap-3 px-4 py-3"
+                className="bento-card list-virtual-row grid gap-3 p-5"
                 data-testid={`email-row-${item.id}`}
               >
-                <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className="font-medium">
                     {KIND_LABELS[item.kind] ?? item.kind}
-                    {item.bookingCode ? ` · ${item.bookingCode}` : ''}
+                    {item.bookingCode ? (
+                      <span className="font-mono"> · {item.bookingCode}</span>
+                    ) : (
+                      ''
+                    )}
                   </p>
-                  <p className="text-sm text-muted-foreground">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={STATUS_VARIANT[item.status]}>{STATUS_LABELS[item.status]}</Badge>
+                    {(item.status === 'FAILED' ||
+                      (item.status === 'SKIPPED' &&
+                        item.lastError !== 'SHORT_NOTICE_RESCHEDULE')) && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void retry(item)}
+                        disabled={retryingId !== null}
+                        aria-label={`Gửi lại email ${item.bookingCode ?? 'xác thực'}`}
+                        data-testid={`email-retry-${item.id}`}
+                      >
+                        {retryingId === item.id ? (
+                          <Loader2 aria-hidden="true" className="animate-spin" />
+                        ) : (
+                          <RotateCw aria-hidden="true" />
+                        )}
+                        Gửi lại
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                <div className="terminal-card flex flex-wrap items-center justify-between gap-2 rounded-[16px] p-3.5 font-mono text-xs text-white/80 tabular-nums">
+                  <span>
                     Tạo lúc {formatAuditTime(item.createdAt)} · {item.attempts} lần thử
                     {item.sentAt && ` · Gửi lúc ${formatAuditTime(item.sentAt)}`}
                     {item.lastError && ` · ${REASON_LABELS[item.lastError] ?? item.lastError}`}
-                  </p>
+                  </span>
+                  <TerminalCursor className="bg-glass-bloom" />
                 </div>
-                <Badge variant={STATUS_VARIANT[item.status]}>{STATUS_LABELS[item.status]}</Badge>
-                {(item.status === 'FAILED' ||
-                  (item.status === 'SKIPPED' && item.lastError !== 'SHORT_NOTICE_RESCHEDULE')) && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void retry(item)}
-                    disabled={retryingId !== null}
-                    aria-label={`Gửi lại email ${item.bookingCode ?? 'xác thực'}`}
-                    data-testid={`email-retry-${item.id}`}
-                  >
-                    {retryingId === item.id ? (
-                      <Loader2 aria-hidden="true" className="animate-spin" />
-                    ) : (
-                      <RotateCw aria-hidden="true" />
-                    )}
-                    Gửi lại
-                  </Button>
-                )}
               </li>
             ))}
           </ul>

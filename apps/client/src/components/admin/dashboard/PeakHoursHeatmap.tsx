@@ -95,12 +95,12 @@ export const PeakHoursHeatmap: React.FC<PeakHoursHeatmapProps> = ({ peakHours })
 
   return (
     <article
-      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-card p-4"
+      className="bento-card grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 p-5"
       data-testid="peak-hours-heatmap"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-semibold">Heatmap giờ cao điểm (07:00 – 22:00 giờ VN)</h3>
+          <h3 className="text-sm font-normal">Heatmap giờ cao điểm (07:00 – 22:00 giờ VN)</h3>
           <p
             className="text-xs text-muted-foreground"
             aria-live="polite"

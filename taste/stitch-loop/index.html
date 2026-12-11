@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taste · Stitch Loop</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Code:wght@400;500&family=Google+Sans+Flex:wght@400&display=swap">
+<style>
+  :root {
+    --canvas: #e5e5e8;
+    --canvas-ink: #585763;
+    --canvas-ink-strong: #07060c;
+  }
+  :root {
+    --taste-ground: #d9d9d9;
+    --taste-surface: #f2f3f5;
+    --taste-surface-pure: #ffffff;
+    --taste-terminal: #000000;
+    --taste-ink: #07060c;
+    --taste-ink-soft: rgba(7, 6, 12, 0.62);
+    --taste-ink-kicker: rgba(7, 6, 12, 0.78);
+    --taste-accent: #4f44e1;
+    --taste-accent-ink: #4338ca;
+    --taste-accent-soft: #d1cef6;
+    --taste-cyan: #aef5ed;
+    --taste-line: rgba(7, 6, 12, 0.1);
+    --taste-border-light: rgba(255, 255, 255, 0.36);
+    --taste-sans: "Google Sans Flex", system-ui, -apple-system, sans-serif;
+    --taste-mono: "Google Sans Code", ui-monospace, monospace;
+    --taste-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --taste-ease-hover: cubic-bezier(0.2, 0, 0, 1);
+  }
+</style>
+<script src="canvas.js"></script>
+</head>
+<body>
+<!--
+TASTE · STITCH LOOP
+Source:   https://stitch.google.com/loop/ · captured 2026-12-09 (source.png is the reference: not committed, remove it before sharing)
+Feels:    quietly luminous, matte stone-grey surfaces lifted by subtle tonal steps and icy cyan-lavender glass blooms
+Rules:    - Matte #d9d9d9 ground (~78% area); #f2f3f5 cards (24px radius) and #ffffff chips step by tone without drop shadows.
+          - Display stays weight 400 at 88/110 (-0.02em tracking); section headings 60/60 (-0.02em) and card titles 33/41 (-0.01em).
+          - All kickers, tags and metrics use Google Sans Code uppercase at 400 (10.5px–27px), with #4f44e1 reserved for active labels.
+          - Frosted glass CTAs & active panels pair radial #aef5ed→#b8baf8 glow with 1px cream rim and -1.5px hover lift (180ms).
+          - Centered hero and 1152px bento grids pair 30px internal gaps with 120px section breaks; CLI blocks stay pure #000000.
+Swaps:    none
+Avoid:    bold weights (600–700) on display headings, heavy grey drop shadows, dark full-bleed bands, unaccented flat blue buttons
+-->
+
+<!-- 1. Source screenshot (kept whole for 1:1 visual comparison) -->
+<template id="source" data-name="Source · desktop hero, 1440×900" data-w="720">
+  <style>
+    :host { display: block; background: var(--taste-ground); color: var(--taste-ink); font: 400 12px/16px var(--taste-mono); }
+    .wrap { padding: 24px; display: grid; gap: 12px; }
+    .shot { width: 100%; height: auto; display: block; border-radius: 16px; border: 1px solid var(--taste-line); }
+    .meta { display: flex; justify-content: space-between; color: var(--taste-ink-soft); font-size: 11px; }
+  </style>
+  <div class="wrap">
+    <img class="shot" src="source.png" alt="Desktop hero capture of Stitch Loop at 1440 by 900 pixels">
+    <div class="meta"><span>SOURCE CAPTURE · 1440×900</span><span>stitch.google.com/loop</span></div>
+  </div>
+</template>
+
+<!-- 2. Palette: proportional strip + hex/role/usage -->
+<template id="palette" data-name="Palette · stone ground, obsidian ink, indigo & cyan glass" data-w="640">
+  <style>
+    :host { display: block; background: var(--taste-ground); color: var(--taste-ink); font: 400 13px/18px var(--taste-sans); }
+    .wrap { padding: 28px; }
+    .strip { display: flex; height: 116px; border-radius: 16px; overflow: hidden; border: 1px solid var(--taste-border-light); }
+    .keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 16px; margin-top: 22px; }
+    .chip { display: grid; gap: 3px; }
+    .swatch { display: block; width: 22px; height: 14px; border-radius: 4px; margin-bottom: 4px; border: 1px solid var(--taste-line); }
+    .hex { font: 400 12px/16px var(--taste-mono); color: var(--taste-ink); }
+    .role { font-size: 12px; color: var(--taste-ink-soft); }
+  </style>
+  <div class="wrap">
+    <div class="strip" role="img" aria-label="Proportional color palette strip">
+      <div style="flex:74;background:#d9d9d9"></div>
+      <div style="flex:14;background:#f2f3f5"></div>
+      <div style="flex:4;background:#ffffff"></div>
+      <div style="flex:3;background:#07060c"></div>
+      <div style="flex:2;background:#4f44e1"></div>
+      <div style="flex:2;background:#aef5ed"></div>
+      <div style="flex:1;background:#000000"></div>
+    </div>
+    <div class="keys">
+      <div class="chip"><i class="swatch" style="background:#d9d9d9"></i><span class="hex">#d9d9d9</span><span class="role">ground · canvas (74%)</span></div>
+      <div class="chip"><i class="swatch" style="background:#f2f3f5"></i><span class="hex">#f2f3f5</span><span class="role">surface · bento cards (14%)</span></div>
+      <div class="chip"><i class="swatch" style="background:#ffffff"></i><span class="hex">#ffffff</span><span class="role">elevated · inner chips (4%)</span></div>
+      <div class="chip"><i class="swatch" style="background:#07060c"></i><span class="hex">#07060c</span><span class="role">ink · primary &amp; 62% soft</span></div>
+      <div class="chip"><i class="swatch" style="background:#4f44e1"></i><span class="hex">#4f44e1</span><span class="role">accent · kickers &amp; rings</span></div>
+      <div class="chip"><i class="swatch" style="background:#d1cef6"></i><span class="hex">#d1cef6</span><span class="role">accent-soft · inline pills</span></div>
+      <div class="chip"><i class="swatch" style="background:#aef5ed"></i><span class="hex">#aef5ed</span><span class="role">glass bloom · CTA &amp; active</span></div>
+      <div class="chip"><i class="swatch" style="background:#000000"></i><span class="hex">#000000</span><span class="role">terminal · CLI dark card</span></div>
+    </div>
+  </div>
+</template>
+
+<!-- 3. Fonts: Google Sans Flex & Google Sans Code -->
+<template id="fonts" data-name="Fonts · Google Sans Flex & Google Sans Code" data-w="620">
+  <style>
+    :host { display: block; background: var(--taste-ground); color: var(--taste-ink); font-family: var(--taste-sans); }
+    .wrap { padding: 28px; display: grid; gap: 22px; }
+    .specimen { background: var(--taste-surface); border: 1px solid var(--taste-border-light); border-radius: 20px; padding: 24px; display: grid; grid-template-columns: auto 1fr; gap: 10px 24px; align-items: end; }
+    .aa { font-size: 96px; line-height: 0.85; letter-spacing: -0.03em; font-weight: 400; }
+    .aa-mono { font-family: var(--taste-mono); letter-spacing: -0.04em; }
+    .charset { font-size: 13px; line-height: 20px; color: var(--taste-ink-soft); word-break: break-word; }
+    .charset-mono { font-family: var(--taste-mono); font-size: 12px; }
+    .uses { grid-column: 1 / -1; border-top: 1px solid var(--taste-line); padding-top: 14px; display: grid; gap: 8px; }
+    .use-row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font-size: 18px; }
+    .use-meta { font: 400 11.5px/16px var(--taste-mono); color: var(--taste-ink-soft); white-space: nowrap; }
+    .swap { font: 400 12px/16px var(--taste-mono); color: var(--taste-ink-soft); padding: 0 4px; }
+  </style>
+  <div class="wrap">
+    <div class="specimen">
+      <div class="aa">Aa</div>
+      <div class="charset">ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz 0123456789</div>
+      <div class="uses">
+        <div class="use-row"><span>Google Sans Flex</span><span class="use-meta">400 · display, titles, body, CTAs</span></div>
+      </div>
+    </div>
+    <div class="specimen">
+      <div class="aa aa-mono">Aa</div>
+      <div class="charset charset-mono">ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz 0123456789</div>
+      <div class="uses">
+        <div class="use-row" style="font-family:var(--taste-mono);font-size:15px"><span>Google Sans Code</span><span class="use-meta">400 / 500 · kickers, badges, CLI</span></div>
+      </div>
+    </div>
+    <div class="swap">Swaps: none — both faces load directly from Google Fonts.</div>
+  </div>
+</template>
+
+<!-- 4. Type scale: largest first at exact measured sizes -->
+<template id="type-scale" data-name="Type scale · regular display to mono micro-badge" data-w="720">
+  <style>
+    :host { display: block; background: var(--taste-ground); color: var(--taste-ink); font-family: var(--taste-sans); }
+    .wrap { padding: 28px; }
+    .card { background: var(--taste-surface); border: 1px solid var(--taste-border-light); border-radius: 24px; padding: 8px 26px; }
+    .row { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 20px; padding: 14px 0; border-top: 1px solid var(--taste-line); }
+    .row:first-child { border-top: 0; }
+    .meta { font: 400 11px/16px var(--taste-mono); color: var(--taste-ink-soft); text-align: right; white-space: nowrap; }
+    .badge { display: inline-block; padding: 4px 8px; border-radius: 999px; background: var(--taste-accent-soft); color: var(--taste-accent-ink); }
+  </style>
+  <div class="wrap">
+    <div class="card">
+      <div class="row"><span style="font:400 88px/110px var(--taste-sans);letter-spacing:-0.02em">Ship fast</span><span class="meta">display · 400 · 88/110 · −0.02em</span></div>
+      <div class="row"><span style="font:400 60px/60px var(--taste-sans);letter-spacing:-0.02em">Built for signal</span><span class="meta">section · 400 · 60/60 · −0.02em</span></div>
+      <div class="row"><span style="font:400 36px/43px var(--taste-sans);letter-spacing:-0.01em">Autonomous checks</span><span class="meta">feature · 400 · 36/43 · −0.01em</span></div>
+      <div class="row"><span style="font:400 33px/41px var(--taste-sans);letter-spacing:-0.01em">Reliability</span><span class="meta">card · 400 · 33/41 · −0.01em</span></div>
+      <div class="row"><span style="font:400 27px/32.4px var(--taste-mono);letter-spacing:0.10em;text-transform:uppercase;color:var(--taste-ink-kicker)">TRACK EVERY SIGNAL</span><span class="meta">kicker · mono 400 · 27/32 · +0.10em</span></div>
+      <div class="row"><span style="font:400 23px/31px var(--taste-sans);letter-spacing:-0.01em;color:var(--taste-ink-soft)">Continuous agents tuned to outcomes</span><span class="meta">lead · 400 · 23/31 · −0.01em</span></div>
+      <div class="row"><span style="font:400 18px/26px var(--taste-sans);color:var(--taste-ink-soft)">Monitors slow routes in the background and verifies each deploy.</span><span class="meta">body · 400 · 18/26 · 0</span></div>
+      <div class="row"><span style="font:400 13.5px/16.2px var(--taste-mono);text-transform:uppercase;color:var(--taste-accent)">LATENCY / RUNTIME HEALTH</span><span class="meta">label · mono 400 · 13.5/16 · 0</span></div>
+      <div class="row"><div><span class="badge" style="font:500 10.5px/10.5px var(--taste-mono);letter-spacing:0.03em;text-transform:uppercase">MERGED</span></div><span class="meta">badge · mono 500 · 10.5/10.5 · +0.03em</span></div>
+    </div>
+  </div>
+</template>
+
+<!-- 5. Signature: iridescent glass hero & figure-8 signal orbit (all invented brand "Orbit") -->
+<template id="signature" data-name="Signature · iridescent glass hero & figure-8 signal orbit" data-w="960">
+  <style>
+    :host { display: block; background: var(--taste-ground); color: var(--taste-ink); font-family: var(--taste-sans); overflow: hidden; }
+    .hero { padding: 28px 36px 0; display: grid; justify-items: center; text-align: center; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 48px; }
+    .eye-pill { width: 38px; height: 20px; border-radius: 999px; background: var(--taste-ink); display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+    .eye { width: 4px; height: 4px; border-radius: 50%; background: var(--taste-surface-pure); }
+    .wordmark { font-size: 20px; letter-spacing: -0.02em; color: var(--taste-ink); }
+    .tag { font: 400 11px/11px var(--taste-mono); color: #424242; border: 1px solid #ababab; border-radius: 4px; padding: 4px 7px; }
+    .kicker { font: 400 18px/22px var(--taste-mono); letter-spacing: 0.10em; text-transform: uppercase; color: var(--taste-ink-kicker); margin: 0 0 18px; }
+    h2 { margin: 0 0 28px; font: 400 72px/84px var(--taste-sans); letter-spacing: -0.02em; color: var(--taste-ink); }
+    .cta {
+      display: inline-block; font: 400 17.5px/26px var(--taste-sans); color: var(--taste-ink); text-decoration: none;
+      padding: 12.5px 29px; border-radius: 9999px; cursor: pointer; white-space: nowrap;
+      background-color: rgba(176, 182, 212, 0.16);
+      background-image:
+        radial-gradient(86.4% 70.1% at 50% 100%, rgba(162, 242, 234, 0.78) 0%, rgba(162, 242, 234, 0) 62.31%),
+        radial-gradient(177.4% 116.8% at 50% 100%, rgb(174, 245, 237) 0%, rgba(184, 186, 248, 0.54) 48.59%, rgba(180, 184, 236, 0.14) 100%);
+      box-shadow:
+        rgba(255, 248, 228, 0.7) 0 -2.7px 6px 0 inset,
+        rgba(118, 120, 232, 0.13) 0 -10.2px 20.6px 0 inset,
+        rgba(7, 6, 12, 0.06) 0 6px 18px 0;
+      transition: transform 180ms var(--taste-ease-hover), box-shadow 220ms var(--taste-ease-hover), filter 180ms var(--taste-ease-hover);
+    }
+    .cta:hover {
+      transform: translateY(-1.5px);
+      filter: brightness(1.03) saturate(1.06);
+      box-shadow:
+        rgba(255, 250, 234, 0.85) 0 -2.7px 7px 0 inset,
+        rgba(128, 132, 238, 0.12) 0 -10px 20px 0 inset,
+        rgba(108, 114, 232, 0.16) 0 8px 22px 0,
+        rgba(72, 224, 236, 0.18) 0 3px 12px 0;
+    }
+    .cta:focus-visible { outline: 2px solid var(--taste-accent); outline-offset: 3px; }
+    .sub { margin: 26px 0 18px; font: 400 20px/28px var(--taste-sans); letter-spacing: -0.01em; color: var(--taste-ink-soft); }
+    .stage-band { position: relative; width: 100%; height: 290px; margin-top: 8px; }
+    .stage-svg { width: 100%; height: 100%; display: block; }
+    .orbit-sweep { stroke-dasharray: 210 704; animation: sweep 3.1s cubic-bezier(0.48, 0.21, 0.52, 0.79) infinite; }
+    .ring-labels {
+      position: absolute; top: 0; bottom: 0; display: grid; grid-template-columns: 1fr 1fr;
+      align-items: center; pointer-events: none; padding: 0 14px; box-sizing: border-box;
+    }
+    .ring-labels.left { left: 268px; width: 200px; }
+    .ring-labels.right { left: 492px; width: 200px; }
+    .stage-lbl { font: 400 10.5px/14px var(--taste-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--taste-ink-soft); text-align: center; }
+    .stage-lbl.is-active { color: var(--taste-ink); }
+    @keyframes sweep { 0% { stroke-dashoffset: 704; } 100% { stroke-dashoffset: 0; } }
+    @media (prefers-reduced-motion: reduce) {
+      .cta { transition: none; }
+      .orbit-sweep { animation: none; stroke-dashoffset: 260; }
+    }
+  </style>
+  <div class="hero">
+    <div class="brand">
+      <span class="eye-pill" aria-hidden="true"><span class="eye"></span><span class="eye"></span></span>
+      <span class="wordmark">Orbit</span>
+      <span class="tag">Preview</span>
+    </div>
+    <p class="kicker">Measure what shifts the curve</p>
+    <h2>Tune until it holds</h2>
+    <a class="cta" href="#waitlist" onclick="return false">Request early access</a>
+    <p class="sub">Orbit is an autonomous product engineer that proves impact</p>
+  </div>
+  <div class="stage-band">
+    <svg class="stage-svg" viewBox="0 0 960 290" fill="none" aria-label="Figure-8 orbital telemetry diagram">
+      <defs>
+        <radialGradient id="cyan-bloom" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#8cf0ea" stop-opacity="0.72"/>
+          <stop offset="65%" stop-color="#aef5ed" stop-opacity="0.18"/>
+          <stop offset="100%" stop-color="#aef5ed" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="indigo-bloom" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#8b82f6" stop-opacity="0.46"/>
+          <stop offset="65%" stop-color="#c0b6f2" stop-opacity="0.14"/>
+          <stop offset="100%" stop-color="#c0b6f2" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="arc-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#4f44e1"/>
+          <stop offset="65%" stop-color="#6ee7f2"/>
+          <stop offset="100%" stop-color="#aef5ed"/>
+        </linearGradient>
+      </defs>
+      <!-- Ambient iridescent blooms behind the two touching central rings -->
+      <ellipse cx="406" cy="152" rx="140" ry="125" fill="url(#cyan-bloom)"/>
+      <ellipse cx="592" cy="152" rx="145" ry="130" fill="url(#indigo-bloom)"/>
+      <!-- Giant geometric watermark silhouette in #f2f3f5 (L + o + o + p geometry), evenly balanced across 960px -->
+      <path d="M 18 18 L 18 256 L 146 256" stroke="#f2f3f5" stroke-width="32" stroke-linecap="square"/>
+      <circle cx="368" cy="154" r="112" stroke="#f2f3f5" stroke-width="32"/>
+      <circle cx="592" cy="154" r="112" stroke="#f2f3f5" stroke-width="32"/>
+      <line x1="796" y1="154" x2="796" y2="290" stroke="#f2f3f5" stroke-width="32"/>
+      <circle cx="908" cy="154" r="112" stroke="#f2f3f5" stroke-width="32"/>
+      <!-- Animated iridescent orbit stroke riding cleanly on the right ring centerline -->
+      <circle class="orbit-sweep" cx="592" cy="154" r="112" stroke="url(#arc-grad)" stroke-width="5" stroke-linecap="round"/>
+      <!-- Junction & outer ring checkpoints -->
+      <circle cx="256" cy="154" r="4.5" fill="#9a99a4"/>
+      <circle cx="480" cy="154" r="11" fill="none" stroke="rgba(79,68,225,0.35)" stroke-width="2"/>
+      <circle cx="480" cy="154" r="4.5" fill="#4f44e1"/>
+      <circle cx="671" cy="233" r="5" fill="#07060c"/>
+      <circle cx="704" cy="154" r="4.5" fill="#9a99a4"/>
+    </svg>
+    <div class="ring-labels left">
+      <div class="stage-lbl">Track<br>signal</div>
+      <div class="stage-lbl">Ship<br>fix</div>
+    </div>
+    <div class="ring-labels right">
+      <div class="stage-lbl is-active">Rank<br>ideas</div>
+      <div class="stage-lbl">Build<br>variant</div>
+    </div>
+  </div>
+</template>
+
+<!-- 6. Button: frosted iridescent pill states + micro-tags -->
+<template id="cta-pill" data-name="Button · frosted iridescent pill, hover & inline tags" data-w="680">
+  <style>
+    :host { display: block; background: var(--taste-ground); color: var(--taste-ink); font-family: var(--taste-sans); }
+    .wrap { padding: 28px; display: grid; gap: 26px; }
+    .grid { display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 12px 16px; align-items: center; }
+    .lbl { font: 400 11px/14px var(--taste-mono); color: var(--taste-ink-soft); text-transform: uppercase; letter-spacing: 0.04em; }
+    .pill-btn {
+      font: 400 15.5px/22px var(--taste-sans); color: var(--taste-ink); border: 0; border-radius: 9999px;
+      padding: 11px 22px; cursor: pointer; white-space: nowrap;
+      background-color: rgba(176, 182, 212, 0.16);
+      background-image:
+        radial-gradient(86.4% 70.1% at 50% 100%, rgba(162, 242, 234, 0.78) 0%, rgba(162, 242, 234, 0) 62.31%),
+        radial-gradient(177.4% 116.8% at 50% 100%, rgb(174, 245, 237) 0%, rgba(184, 186, 248, 0.54) 48.59%, rgba(180, 184, 236, 0.14) 100%);
+      box-shadow:
+        rgba(255, 248, 228, 0.7) 0 -2.7px 6px 0 inset,
+        rgba(118, 120, 232, 0.13) 0 -10.2px 20.6px 0 inset,
+        rgba(7, 6, 12, 0.06) 0 6px 18px 0;
+      transition: transform 180ms var(--taste-ease-hover), box-shadow 220ms var(--taste-ease-hover), filter 180ms var(--taste-ease-hover);
+    }
+    .pill-btn:hover, .pill-btn.is-hover {
+      transform: translateY(-1.5px);
+      filter: brightness(1.03) saturate(1.06);
+      box-shadow:
+        rgba(255, 250, 234, 0.85) 0 -2.7px 7px 0 inset,
+        rgba(128, 132, 238, 0.12) 0 -10px 20px 0 inset,
+        rgba(108, 114, 232, 0.16) 0 8px 22px 0,
+        rgba(72, 224, 236, 0.18) 0 3px 12px 0;
+    }
+    .pill-btn:active, .pill-btn.is-press { transform: scale(0.98); }
+    .pill-btn:focus-visible, .pill-btn.is-focus { outline: 2px solid var(--taste-accent); outline-offset: 2px; }
+    .row2 { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding-top: 18px; border-top: 1px solid var(--taste-line); }
+    .tag { font: 400 11.5px/11.5px var(--taste-mono); color: #424242; border: 1px solid #ababab; border-radius: 4px; padding: 5px 8px; }
+    .chip { font: 400 13px/18px var(--taste-sans); background: var(--taste-surface-pure); color: var(--taste-ink); border-radius: 9999px; padding: 6px 14px; border: 1px solid var(--taste-line); }
+    .inline-pill { font: 400 15px/20px var(--taste-sans); background: var(--taste-accent-soft); color: var(--taste-accent-ink); border-radius: 999px; padding: 2px 10px; }
+    @media (prefers-reduced-motion: reduce) { .pill-btn { transition: none; } }
+  </style>
+  <div class="wrap">
+    <div class="grid">
+      <span class="lbl">rest</span><span class="lbl">hover (−1.5px)</span><span class="lbl">press</span><span class="lbl">focus</span>
+      <button class="pill-btn" type="button">Book demo</button>
+      <button class="pill-btn is-hover" type="button">Book demo</button>
+      <button class="pill-btn is-press" type="button">Book demo</button>
+      <button class="pill-btn is-focus" type="button">Book demo</button>
+    </div>
+    <div class="row2">
+      <span class="tag">Preview</span>
+      <span class="chip">Cloudflare Workers</span>
+      <span class="inline-pill">EdgeGuard</span>
+      <span class="inline-pill">TraceBot</span>
+    </div>
+  </div>
+</template>
+
+<!-- 7. Card: tonal bento panel with capsule decay chart -->
+<template id="bento-metric" data-name="Card · tonal bento panel with capsule decay chart" data-w="700">
+  <style>
+    :host { display: block; background: var(--taste-ground); color: var(--taste-ink); font-family: var(--taste-sans); }
+    .wrap { padding: 28px; }
+    .card {
+      background: var(--taste-surface); border: 1px solid var(--taste-border-light); border-radius: 24px;
+      padding: 28px; display: grid; grid-template-columns: 1.05fr 1fr; gap: 28px; align-items: center;
+    }
+    .ring { width: 48px; height: 48px; margin-bottom: 16px; }
+    h3 { margin: 0 0 6px; font: 400 33px/41px var(--taste-sans); letter-spacing: -0.01em; color: var(--taste-ink); }
+    .kicker { font: 400 13.5px/16px var(--taste-mono); text-transform: uppercase; color: var(--taste-accent); margin-bottom: 14px; display: block; }
+    p { margin: 0; font: 400 16px/24px var(--taste-sans); color: var(--taste-ink-soft); }
+    .hl { background: var(--taste-accent-soft); color: var(--taste-accent-ink); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+    .widget { background: var(--taste-surface-pure); border-radius: 18px; padding: 20px; border: 1px solid var(--taste-line); display: grid; gap: 14px; }
+    .w-top { display: flex; justify-content: space-between; align-items: flex-start; }
+    .num-wrap { display: flex; align-items: center; gap: 10px; }
+    .big-num { font: 400 36px/1 var(--taste-sans); letter-spacing: -0.02em; color: var(--taste-ink); }
+    .w-label { font: 400 10.5px/13px var(--taste-mono); text-transform: uppercase; color: var(--taste-ink-soft); }
+    .delta { font: 400 13px/16px var(--taste-mono); color: var(--taste-accent); }
+    .chart-area { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; padding-top: 8px; }
+    .bars { display: grid; grid-template-columns: repeat(11, 1fr); gap: 6px; align-items: end; height: 92px; }
+    .bar {
+      border-radius: 5px 5px 0 0;
+      background: linear-gradient(rgba(79, 68, 225, 0.34) 0%, rgba(4, 207, 254, 0.16) 58%, rgba(123, 255, 241, 0) 96%);
+    }
+    .bar.is-hot {
+      background: linear-gradient(rgba(79, 68, 225, 0.72) 0%, rgba(4, 207, 254, 0.28) 65%, rgba(123, 255, 241, 0) 98%);
+    }
+    .stamp { font: 400 10.5px/14px var(--taste-mono); color: #585763; border-left: 1px solid var(--taste-line); padding-left: 8px; height: 84px; display: flex; align-items: flex-start; }
+    .axis { display: flex; justify-content: space-between; font: 400 10.5px/14px var(--taste-mono); color: #585763; padding-top: 4px; }
+  </style>
+  <div class="wrap">
+    <div class="card">
+      <div>
+        <svg class="ring" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+          <circle cx="24" cy="24" r="21" stroke="rgba(7,6,12,0.12)" stroke-width="2"/>
+          <path d="M 24 3 A 21 21 0 1 1 6 35" stroke="#4f44e1" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M 25 14 L 18 25 H 24 L 22 34 L 30 22 H 24 L 25 14 Z" stroke="#07060c" stroke-width="1.6" stroke-linejoin="round"/>
+        </svg>
+        <h3>Cold Starts</h3>
+        <span class="kicker">Edge / Runtime Budget</span>
+        <p>Detects isolate warmup spikes across regions and pre-bundles heavy routes using <span class="hl">EdgeGuard</span> and <span class="hl">TraceBot</span>.</p>
+      </div>
+      <div class="widget">
+        <div class="w-top">
+          <div class="num-wrap">
+            <span class="big-num">3</span>
+            <span class="w-label">open<br>bottlenecks</span>
+          </div>
+          <span class="delta">▼ −42%</span>
+        </div>
+        <div class="chart-area">
+          <div class="bars">
+            <span class="bar" style="height:84px"></span>
+            <span class="bar" style="height:78px"></span>
+            <span class="bar" style="height:72px"></span>
+            <span class="bar" style="height:64px"></span>
+            <span class="bar" style="height:56px"></span>
+            <span class="bar" style="height:50px"></span>
+            <span class="bar" style="height:44px"></span>
+            <span class="bar" style="height:36px"></span>
+            <span class="bar is-hot" style="height:62px"></span>
+            <span class="bar" style="height:24px"></span>
+            <span class="bar" style="height:18px;opacity:.45"></span>
+          </div>
+          <div class="stamp">9:12 AM</div>
+        </div>
+        <div class="axis"><span>4 hours ago</span><span>Current</span></div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<!-- 8. Surface contrast: 42px iridescent glass card vs pure #000000 CLI terminal -->
+<template id="surfaces" data-name="Surface · iridescent glass card & stark CLI terminal" data-w="700">
+  <style>
+    :host { display: block; background: var(--taste-ground); color: var(--taste-ink); font-family: var(--taste-sans); }
+    .wrap { padding: 28px; display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 20px; align-items: stretch; }
+    .glass-card {
+      border-radius: 36px; padding: 24px; border: 1px solid rgba(255, 253, 240, 0.72);
+      background-color: rgba(229, 231, 234, 0.04);
+      background-image:
+        radial-gradient(120% 110% at 46% -44%, rgba(194, 250, 244, 0.55) 0%, rgba(209, 210, 255, 0.18) 32%, rgba(209, 210, 255, 0) 58%),
+        radial-gradient(95% 110% at 76% 111%, rgba(251, 241, 207, 0.42) 3%, rgba(171, 255, 246, 0.32) 19%, rgba(178, 240, 255, 0.22) 33%, rgba(255, 253, 240, 0) 85%);
+      box-shadow: rgba(255, 244, 217, 0.7) 0 -2px 4.5px 0 inset, rgba(152, 154, 255, 0.09) 0 -7.6px 15.4px 0 inset;
+      display: grid; gap: 16px;
+    }
+    .prompt-pill { background: var(--taste-surface-pure); border-radius: 18px; padding: 14px 16px; font-size: 14px; line-height: 20px; color: var(--taste-ink); border: 1px solid var(--taste-line); }
+    .spark-row { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: end; background: rgba(255,255,255,0.72); border-radius: 18px; padding: 14px 16px; }
+    .stat-num { font: 400 32px/1 var(--taste-sans); color: var(--taste-accent); letter-spacing: -0.02em; }
+    .stat-sub { font: 400 10.5px/14px var(--taste-mono); color: var(--taste-accent); text-transform: uppercase; margin-top: 4px; }
+    .terminal {
+      background: var(--taste-terminal); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 16px;
+      padding: 18px; font: 400 12px/19px var(--taste-mono); color: #ffffff; display: grid; align-content: space-between; gap: 12px;
+      white-space: pre;
+    }
+    .dim { color: rgba(255, 255, 255, 0.68); }
+    .cursor { display: inline-block; width: 7px; height: 13px; background: var(--taste-accent); vertical-align: -2px; }
+  </style>
+  <div class="wrap">
+    <div class="glass-card">
+      <div class="prompt-pill">Trim redundant bundle splits across checkout entry routes</div>
+      <div class="spark-row">
+        <svg viewBox="0 0 180 56" width="180" height="56" fill="none" aria-label="Downward metric curve">
+          <defs>
+            <linearGradient id="area-fill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#4f44e1" stop-opacity="0.22"/>
+              <stop offset="100%" stop-color="#aef5ed" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <path d="M 4 14 C 50 18, 86 16, 118 32 C 142 44, 160 44, 176 48 L 176 56 L 4 56 Z" fill="url(#area-fill)"/>
+          <path d="M 4 14 C 50 18, 86 16, 118 32 C 142 44, 160 44, 176 48" stroke="#4f44e1" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <div>
+          <div class="stat-num">1.4s</div>
+          <div class="stat-sub">−18% per week</div>
+        </div>
+      </div>
+    </div>
+    <div class="terminal"><div><span class="dim"># 1. Initialize workspace</span>
+$ npx @orbit/cli init
+
+<span class="dim"># 2. Inspect ranked bottlenecks</span>
+$ orbit priorities --top 3
+
+<span class="dim"># 3. Stream live status</span>
+$ orbit status --metrics <span class="cursor"></span></div></div>
+  </div>
+</template>
+
+<!-- 9. Motion: 3.1s orbital sweep & live rail pulse with Pause + reduced-motion -->
+<template id="motion" data-name="Motion · 3.1s orbital sweep & live rail pulse" data-w="560">
+  <style>
+    :host { display: block; position: relative; background: var(--taste-ground); color: var(--taste-ink); font-family: var(--taste-sans); }
+    .wrap { padding: 28px; }
+    .panel { background: var(--taste-surface); border: 1px solid var(--taste-border-light); border-radius: 24px; padding: 26px; display: grid; grid-template-columns: 1fr auto; gap: 22px; align-items: center; }
+    .steps { display: grid; gap: 16px; position: relative; padding-left: 22px; }
+    .steps::before { content: ""; position: absolute; left: 5px; top: 8px; bottom: 8px; width: 1px; background: var(--taste-line); }
+    .step { position: relative; font: 400 12px/18px var(--taste-mono); color: var(--taste-ink-soft); text-transform: uppercase; letter-spacing: 0.03em; }
+    .step.is-on { color: var(--taste-ink); }
+    .dot { position: absolute; left: -21px; top: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--taste-surface); border: 1.5px solid #9a99a4; }
+    .step.is-on .dot { background: var(--taste-ink); border-color: var(--taste-ink); animation: pulse-ring 2.2s ease-in-out infinite; }
+    .ring-arc { stroke-dasharray: 48 160; animation: orbit-dash 3.1s cubic-bezier(0.48, 0.21, 0.52, 0.79) infinite; }
+    .paused .dot, .paused .ring-arc { animation-play-state: paused; }
+    .pause {
+      font: 400 11.5px/16px var(--taste-mono); color: var(--taste-ink-soft); background: var(--taste-surface-pure);
+      border: 1px solid var(--taste-line); border-radius: 999px; padding: 5px 12px; cursor: pointer; justify-self: end; margin-top: 12px;
+    }
+    .pause:focus-visible { outline: 2px solid var(--taste-accent); outline-offset: 2px; }
+    @keyframes orbit-dash { 0% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -208; } }
+    @keyframes pulse-ring { 0%, 100% { box-shadow: rgba(7, 6, 12, 0.22) 0 0 0 0; } 50% { box-shadow: rgba(7, 6, 12, 0) 0 0 0 5px; } }
+    @media (prefers-reduced-motion: reduce) {
+      .step.is-on .dot, .ring-arc { animation: none; stroke-dashoffset: -72; }
+    }
+  </style>
+  <div class="wrap">
+    <div class="panel">
+      <div class="steps">
+        <div class="step is-on"><span class="dot"></span>Observe · p95 spike 4.2s</div>
+        <div class="step"><span class="dot"></span>Propose · diff ready +39 −88</div>
+        <div class="step"><span class="dot"></span>Verify · p95 drops to 1.1s</div>
+      </div>
+      <svg width="156" height="84" viewBox="0 0 156 84" fill="none" aria-hidden="true">
+        <circle cx="48" cy="42" r="30" stroke="rgba(7,6,12,0.12)" stroke-width="5"/>
+        <circle cx="108" cy="42" r="30" stroke="rgba(7,6,12,0.12)" stroke-width="5"/>
+        <circle class="ring-arc" cx="108" cy="42" r="30" stroke="#4f44e1" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="78" cy="42" r="4.5" fill="#4f44e1"/>
+      </svg>
+    </div>
+    <div style="display:flex;justify-content:flex-end">
+      <button class="pause" type="button">Pause</button>
+    </div>
+  </div>
+</template>
+<script>
+  taste.setup('motion', (root) => {
+    const panel = root.querySelector('.panel')
+    const btn = root.querySelector('.pause')
+    const steps = [...root.querySelectorAll('.step')]
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { btn.hidden = true; return }
+    let idx = 0, paused = false
+    const id = setInterval(() => {
+      if (paused) return
+      idx = (idx + 1) % steps.length
+      steps.forEach((s, i) => s.classList.toggle('is-on', i === idx))
+    }, 1550)
+    btn.addEventListener('click', () => {
+      paused = !paused
+      panel.classList.toggle('paused', paused)
+      btn.textContent = paused ? 'Play' : 'Pause'
+    })
+    return () => clearInterval(id)
+  })
+</script>
+
+<!-- 10. Application: room availability & instant booking card (Co-Space Working in Stitch Loop's taste) -->
+<template id="application" data-name="Application · room availability & instant booking card" data-w="620">
+  <style>
+    :host { display: block; background: var(--taste-ground); color: var(--taste-ink); font-family: var(--taste-sans); }
+    .wrap { padding: 28px; }
+    .card { background: var(--taste-surface); border: 1px solid var(--taste-border-light); border-radius: 24px; padding: 26px; display: grid; gap: 20px; }
+    .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+    .room-meta { display: grid; gap: 6px; }
+    .kicker { font: 400 12.5px/16px var(--taste-mono); text-transform: uppercase; color: var(--taste-accent); }
+    h3 { margin: 0; font: 400 33px/41px var(--taste-sans); letter-spacing: -0.01em; color: var(--taste-ink); }
+    .ring-box { display: flex; align-items: center; gap: 8px; background: var(--taste-surface-pure); padding: 8px 12px; border-radius: 999px; border: 1px solid var(--taste-line); font: 400 11.5px/14px var(--taste-mono); color: var(--taste-ink-soft); }
+    .slots { display: flex; flex-wrap: wrap; gap: 8px; }
+    .slot {
+      font: 400 13px/16px var(--taste-mono); background: var(--taste-surface-pure); color: var(--taste-ink);
+      border: 1px solid var(--taste-line); border-radius: 999px; padding: 9px 14px; cursor: pointer;
+      transition: background-color 180ms var(--taste-ease-hover), color 180ms var(--taste-ease-hover);
+    }
+    .slot.is-selected { background: var(--taste-accent-soft); color: var(--taste-accent-ink); border-color: rgba(79, 68, 225, 0.24); }
+    .slot:focus-visible { outline: 2px solid var(--taste-accent); outline-offset: 2px; }
+    .foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-top: 16px; border-top: 1px solid var(--taste-line); }
+    .price-val { font: 400 22px/26px var(--taste-sans); color: var(--taste-ink); letter-spacing: -0.01em; }
+    .price-sub { font: 400 11.5px/15px var(--taste-mono); color: var(--taste-ink-soft); }
+    .cta {
+      font: 400 15.5px/22px var(--taste-sans); color: var(--taste-ink); border: 0; border-radius: 9999px;
+      padding: 11px 22px; cursor: pointer;
+      background-color: rgba(176, 182, 212, 0.16);
+      background-image:
+        radial-gradient(86.4% 70.1% at 50% 100%, rgba(162, 242, 234, 0.78) 0%, rgba(162, 242, 234, 0) 62.31%),
+        radial-gradient(177.4% 116.8% at 50% 100%, rgb(174, 245, 237) 0%, rgba(184, 186, 248, 0.54) 48.59%, rgba(180, 184, 236, 0.14) 100%);
+      box-shadow:
+        rgba(255, 248, 228, 0.7) 0 -2.7px 6px 0 inset,
+        rgba(118, 120, 232, 0.13) 0 -10.2px 20.6px 0 inset,
+        rgba(7, 6, 12, 0.06) 0 6px 18px 0;
+      transition: transform 180ms var(--taste-ease-hover), box-shadow 220ms var(--taste-ease-hover);
+    }
+    .cta:hover { transform: translateY(-1.5px); }
+    .cta:focus-visible { outline: 2px solid var(--taste-accent); outline-offset: 2px; }
+    @media (prefers-reduced-motion: reduce) { .slot, .cta { transition: none; } }
+  </style>
+  <div class="wrap">
+    <div class="card">
+      <div class="head">
+        <div class="room-meta">
+          <span class="kicker">Live availability</span>
+          <h3>Studio B · 8 Seats</h3>
+        </div>
+        <div class="ring-box">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5" stroke="rgba(7,6,12,0.12)" stroke-width="2"/>
+            <path d="M 12 2.5 A 9.5 9.5 0 1 1 3.5 16" stroke="#4f44e1" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>
+          <span>72% FREE</span>
+        </div>
+      </div>
+      <div class="slots">
+        <button class="slot" type="button">10:00</button>
+        <button class="slot is-selected" type="button">10:30</button>
+        <button class="slot is-selected" type="button">11:00</button>
+        <button class="slot" type="button">11:30</button>
+        <button class="slot" type="button">13:00</button>
+      </div>
+      <div class="foot">
+        <div>
+          <div class="price-val">320,000 VND</div>
+          <div class="price-sub">2h · 10:30–12:30</div>
+        </div>
+        <button class="cta" type="button">Confirm reservation</button>
+      </div>
+    </div>
+  </div>
+</template>
+</body>
+</html>

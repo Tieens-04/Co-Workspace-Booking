@@ -1,6 +1,6 @@
 import { DrawRule } from '@/components/editorial/DrawRule';
-import { Reveal } from '@/components/editorial/Reveal';
 import { SplitReveal } from '@/components/editorial/SplitReveal';
+import { ScrollReveal } from '@/components/motion/ScrollReveal';
 
 /** Booking rules the server enforces, stated plainly (see AGENTS.md "Booking time rules"). */
 const PRINCIPLES = [
@@ -18,45 +18,47 @@ const PRINCIPLES = [
   },
 ] as const;
 
-/** Light 01 / 02 / 03 row: the top rule draws in, the heading rises by word, columns follow. */
+/** Bento row of 01 / 02 / 03 booking principles. */
 export function PrinciplesRow() {
   return (
-    <section aria-labelledby="landing-principles-title" className="pb-24 md:pb-32">
+    <section aria-labelledby="landing-principles-title" className="pb-20 md:pb-28">
       <div className="container-page">
         <DrawRule />
-        <div className="grid gap-10 pt-8 lg:grid-cols-12 lg:gap-12">
+        <div className="grid gap-8 pt-8 lg:grid-cols-12 lg:gap-10">
           <header className="lg:col-span-3">
             <p className="eyebrow">Nguyên tắc đặt chỗ</p>
-            <SplitReveal as="h2" id="landing-principles-title" by="words" className="mt-3 text-h2">
+            <SplitReveal
+              as="h2"
+              id="landing-principles-title"
+              by="words"
+              duration={0.48}
+              className="mt-3 text-h2 font-normal"
+            >
               Rõ ràng từ trước khi bạn đến.
             </SplitReveal>
           </header>
-          <Reveal
-            as="ol"
-            y={28}
-            duration={0.8}
-            stagger={0.12}
-            className="grid md:grid-cols-3 lg:col-span-9"
-          >
+          <ol className="grid gap-5 md:grid-cols-3 lg:col-span-9">
             {PRINCIPLES.map((item, index) => (
-              <li
-                key={item.title}
-                data-reveal
-                className="grid content-start gap-3 border-t py-6 md:border-t-0 md:border-l md:px-6 md:py-0 md:first:border-l-0 md:first:pl-0 lg:first:border-l lg:first:pl-6"
-              >
-                <span
-                  aria-hidden="true"
-                  className="text-sm font-semibold tabular-nums text-muted-foreground"
+              <li key={item.title} className="min-w-0">
+                <ScrollReveal
+                  variant="card"
+                  delayMs={index * 60}
+                  className="bento-card flex h-full flex-col gap-3 p-6"
                 >
-                  {String(index + 1).padStart(2, '0')}
-                </span>
-                <h3 className="text-h3">{item.title}</h3>
-                <p className="max-w-[36ch] text-[0.9375rem] leading-relaxed text-muted-foreground">
-                  {item.body}
-                </p>
+                  <span
+                    aria-hidden="true"
+                    className="w-fit rounded-full border border-border bg-surface-elevated px-2.5 py-0.5 font-mono text-xs font-medium text-muted-foreground tabular-nums"
+                  >
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  <h3 className="text-h3 font-normal">{item.title}</h3>
+                  <p className="text-[0.9375rem] leading-relaxed text-muted-foreground">
+                    {item.body}
+                  </p>
+                </ScrollReveal>
               </li>
             ))}
-          </Reveal>
+          </ol>
         </div>
       </div>
     </section>

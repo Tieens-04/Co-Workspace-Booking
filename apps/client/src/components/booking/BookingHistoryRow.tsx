@@ -24,18 +24,18 @@ export const BookingHistoryRow: React.FC<BookingHistoryRowProps> = ({ booking })
 
   return (
     <article
-      className="group grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 py-5 [grid-template-areas:'code_status'_'room_room'_'time_time'_'amount_link'] md:grid-cols-[minmax(0,1.35fr)_minmax(0,1.25fr)_minmax(8.5rem,auto)_auto] md:gap-x-8 md:gap-y-1 md:py-6 md:[grid-template-areas:'code_time_amount_link'_'room_time_status_link']"
+      className="list-virtual-row group grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 py-5 [grid-template-areas:'code_status'_'room_room'_'time_time'_'amount_link'] md:grid-cols-[minmax(0,1.35fr)_minmax(0,1.25fr)_minmax(8.5rem,auto)_auto] md:gap-x-8 md:gap-y-1 md:py-6 md:[grid-template-areas:'code_time_amount_link'_'room_time_status_link']"
       data-testid={`booking-item-${booking.id}`}
     >
       <strong
-        className="self-center text-xs font-semibold tracking-[0.06em] text-muted-foreground tabular-nums [grid-area:code] md:self-end"
+        className="self-center font-mono text-xs font-medium tracking-[0.06em] text-muted-foreground tabular-nums [grid-area:code] md:self-end"
         data-testid="booking-code-value"
       >
         {booking.bookingCode}
       </strong>
 
       <h2
-        className="text-lg leading-snug font-bold tracking-[-0.01em] break-words [grid-area:room] md:self-start"
+        className="text-lg leading-snug font-normal tracking-[-0.01em] break-words [grid-area:room] md:self-start"
         data-testid="booking-room-value"
       >
         {booking.room.name}
@@ -51,7 +51,7 @@ export const BookingHistoryRow: React.FC<BookingHistoryRowProps> = ({ booking })
       </p>
 
       <strong
-        className="self-center text-base font-bold tabular-nums [grid-area:amount] md:self-end md:justify-self-end"
+        className="self-center font-mono text-base font-medium tabular-nums [grid-area:amount] md:self-end md:justify-self-end"
         data-testid="booking-total-value"
       >
         {formatCurrency(booking.totalAmount)}

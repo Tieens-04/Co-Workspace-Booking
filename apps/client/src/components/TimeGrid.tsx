@@ -32,20 +32,20 @@ type SlotState = 'available' | 'booked' | 'closed' | 'past' | 'selected';
 
 const SLOT_STATE_CLASSES: Record<SlotState, string> = {
   available:
-    'border-input bg-card text-foreground hover:border-primary hover:bg-primary/5 disabled:opacity-50',
-  selected: 'border-primary bg-primary text-primary-foreground',
-  booked: 'border-border bg-muted bg-hatch text-booked-foreground line-through',
+    'border-border bg-surface-elevated text-foreground hover:border-primary hover:bg-primary-soft/35 disabled:opacity-50',
+  selected: 'border-[1.5px] border-primary bg-primary-soft text-primary-ink',
+  booked: 'border-border bg-card bg-hatch text-booked-foreground line-through',
   closed:
-    'border-status-warning-border bg-status-warning-bg text-status-warning line-through opacity-80',
-  past: 'border-border bg-transparent text-muted-foreground opacity-40',
+    'border-status-warning-border bg-status-warning-bg text-status-warning line-through opacity-85',
+  past: 'border-border bg-background/60 text-muted-foreground opacity-45',
 };
 
 const SWATCH_CLASSES: Record<SlotState, string> = {
-  available: 'border-input bg-card',
-  selected: 'border-primary bg-primary',
-  booked: 'border-border bg-muted bg-hatch',
+  available: 'border-border bg-surface-elevated',
+  selected: 'border-primary bg-primary-soft',
+  booked: 'border-border bg-card bg-hatch',
   closed: 'border-status-warning-border bg-status-warning-bg',
-  past: 'border-border bg-transparent opacity-40',
+  past: 'border-border bg-background/60 opacity-45',
 };
 
 const LEGEND_ITEMS: { state: SlotState; label: string }[] = [
@@ -332,7 +332,7 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
           <div key={item.state} className="inline-flex items-center gap-2">
             <span
               className={cn(
-                'inline-block h-3.5 w-[1.125rem] rounded-sm border',
+                'inline-block size-3 rounded-full border',
                 SWATCH_CLASSES[item.state],
               )}
               aria-hidden="true"
@@ -374,11 +374,11 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
 
       <div
         ref={gridRef}
-        className="grid max-h-[22rem] grid-cols-[repeat(auto-fill,minmax(4.25rem,1fr))] gap-1.5 overflow-y-auto rounded-lg border bg-background p-2 [scrollbar-width:thin]"
+        className="grid max-h-[22rem] grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-2 overflow-y-auto rounded-[20px] border border-outline-tint bg-card p-3 [scrollbar-width:thin]"
         role="group"
         aria-label="Danh sách khung giờ 07:00 - 22:00"
       >
-        {slots.map((slot) => {
+        {slots.map((slot, idx) => {
           const slotStartMs = new Date(slot.startTime).getTime();
           const slotEndMs = new Date(slot.endTime).getTime();
 
@@ -433,9 +433,10 @@ export const TimeGrid: React.FC<TimeGridProps> = ({
               key={slot.startTime}
               type="button"
               className={cn(
-                'flex h-9 items-center justify-center rounded-md border text-[0.8125rem] font-medium tabular-nums transition-[background-color,border-color,color,transform] duration-200 ease-editorial outline-none select-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background active:scale-[0.96] disabled:cursor-not-allowed disabled:active:scale-100',
+                'cospace-chip-pop flex h-11 items-center justify-center rounded-full border font-mono text-[0.8125rem] font-normal tabular-nums transition-[background-color,border-color,color,transform] duration-200 ease-editorial outline-none select-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background active:scale-[0.97] disabled:cursor-not-allowed disabled:active:scale-100',
                 SLOT_STATE_CLASSES[slotState],
               )}
+              style={{ animationDelay: `${Math.min(idx, 12) * 20}ms` }}
               disabled={isBtnDisabled}
               aria-pressed={isBtnPressed}
               aria-label={`${slotLabel}: ${statusText}`}

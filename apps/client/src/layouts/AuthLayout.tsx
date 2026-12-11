@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useLocation, useOutlet } from 'react-router-dom';
+import { Link, useLocation, useOutlet } from 'react-router-dom';
 import { AnimatePresence, m } from 'motion/react';
 import { DURATION, EASE_EDITORIAL } from '@/lib/motion';
 import { cn } from '@/lib/utils';
@@ -14,9 +14,9 @@ import { roomApi } from '../services/room.api';
 const BRAND_LINE = 'Không gian cho ý tưởng lớn.';
 
 const FACTS = [
-  { label: 'Bước đặt', value: '30 phút' },
-  { label: 'Mỗi lượt', value: '1 – 8 giờ' },
-  { label: 'Tự hủy', value: 'Trước 1 giờ' },
+  { label: 'BƯỚC ĐẶT', value: '30 phút' },
+  { label: 'MỖI LƯỢT', value: '1 – 8 giờ' },
+  { label: 'TỰ HỦY', value: 'Trước 1 giờ' },
 ];
 
 const AUTH_ROUTE_ORDER: Record<string, number> = {
@@ -53,7 +53,9 @@ interface AuthPhoto {
 }
 
 type PhotoState =
-  { status: 'loading' } | { status: 'photo'; photo: AuthPhoto } | { status: 'typographic' };
+  | { status: 'loading' }
+  | { status: 'photo'; photo: AuthPhoto }
+  | { status: 'typographic' };
 
 /** Reads one room cover (read-only) for the desktop panel; any failure falls back to type. */
 function useAuthPhoto() {
@@ -82,8 +84,9 @@ function useAuthPhoto() {
 }
 
 /**
- * Login/register shell. Desktop: form column + a large real room photo (typographic ink panel
- * when no photo is available). Mobile: form only, under a compact brand bar.
+ * Login/register shell (Figma Auth Atmospheric Showcase `9:36`):
+ * Desktop: form column + matte stone showcase with one-shot settling horizon glow
+ * (zero infinite blur loops) and floating Auth Liquid Glass Card.
  */
 export function AuthLayout() {
   const { state, fallBack } = useAuthPhoto();
@@ -113,17 +116,17 @@ export function AuthLayout() {
       <SkipLink />
       <ScrollToTop />
 
-      <div className="flex min-w-0 flex-col">
-        <div className="flex h-16 items-center justify-between px-5 sm:px-8 lg:px-12">
+      <div className="flex min-w-0 flex-col justify-between">
+        <div className="flex h-18 items-center justify-between px-5 sm:px-8 lg:px-12">
           <BrandMark />
           <ThemeToggle />
         </div>
         <main
           id="main-content"
           tabIndex={-1}
-          className="flex flex-1 items-start justify-center px-5 pt-6 pb-16 outline-none sm:items-center sm:px-8 lg:px-12"
+          className="flex flex-1 items-start justify-center px-5 pt-4 pb-12 outline-none sm:items-center sm:px-8 lg:px-12"
         >
-          <div className="w-full max-w-[440px] grid gap-6">
+          <div className="grid w-full max-w-[420px] gap-6">
             <AuthTabs />
             <div className="overflow-x-clip">
               <RouteSuspense>
@@ -144,20 +147,34 @@ export function AuthLayout() {
             </div>
           </div>
         </main>
+        <div className="px-5 pb-6 text-center sm:px-8 lg:px-12 lg:text-left">
+          <Link
+            to="/"
+            className="inline-flex min-h-10 items-center text-sm text-muted-foreground transition-colors hover:text-foreground"
+          >
+            ‹ Quay về trang chủ Co-Space Working
+          </Link>
+        </div>
       </div>
 
       <m.aside
         aria-label="Co-Space Working"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: DURATION.slow, ease: EASE_EDITORIAL }}
-        className="hidden p-3 lg:sticky lg:top-0 lg:block lg:h-dvh"
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: DURATION.card, ease: EASE_EDITORIAL }}
+        className="hidden p-4 lg:sticky lg:top-0 lg:block lg:h-dvh"
       >
         <div
           data-testid="auth-visual"
           data-variant={variant}
-          className="section-ink relative flex h-full flex-col justify-end overflow-hidden rounded-xl border"
+          className="relative flex h-full flex-col justify-end overflow-hidden rounded-[36px] border border-outline-tint bg-card p-8 xl:p-10"
         >
+          {/* Ambient iridescent horizon washes settle once in 0.55s (zero continuous blur loops). */}
+          <div
+            aria-hidden="true"
+            className="footer-horizon-glow pointer-events-none absolute inset-x-0 bottom-0 h-2/3 animate-[cospace-horizon-settle_550ms_var(--ease-editorial)_both]"
+          />
+
           {photo && (
             <>
               <img
@@ -174,30 +191,36 @@ export function AuthLayout() {
               />
               <div
                 aria-hidden="true"
-                className="absolute inset-0 bg-linear-to-t from-ink from-5% via-ink/60 via-45% to-ink/0 to-80%"
+                className="absolute inset-0 bg-gradient-to-t from-background/85 via-background/35 to-transparent"
               />
             </>
           )}
 
-          <div className="relative grid gap-8 p-10 xl:p-14">
-            <div className="grid gap-5">
-              <p className="text-xs font-semibold tracking-[0.14em] text-on-ink-muted uppercase">
-                Co-Space Working
-              </p>
-              <p className="max-w-[12ch] text-display-xl font-bold text-balance text-on-ink">
+          <div className="glass-panel relative z-10 grid gap-6 rounded-[32px] p-7 xl:p-8">
+            <div className="grid gap-3">
+              <p className="eyebrow">CO-SPACE WORKING · QUY CHUẨN ĐẶT CHỖ</p>
+              <p className="max-w-[13ch] text-display-xl font-normal text-balance text-foreground">
                 {BRAND_LINE}
               </p>
               {photo && (
-                <p className="text-sm text-on-ink-muted">
-                  Trong ảnh: <span className="font-medium text-on-ink">{photo.roomName}</span>
+                <p className="text-sm text-muted-foreground">
+                  Không gian tiêu biểu:{' '}
+                  <span className="font-normal text-foreground">{photo.roomName}</span>
                 </p>
               )}
             </div>
-            <dl className="grid grid-cols-3 gap-4 border-t border-ink-border pt-5">
+            <dl className="grid grid-cols-3 gap-3">
               {FACTS.map((fact) => (
-                <div key={fact.label} className="grid gap-1">
-                  <dt className="text-xs text-on-ink-muted">{fact.label}</dt>
-                  <dd className="text-sm font-semibold text-on-ink tabular-nums">{fact.value}</dd>
+                <div
+                  key={fact.label}
+                  className="grid gap-1 rounded-[16px] border border-border bg-surface-elevated px-3.5 py-3"
+                >
+                  <dt className="font-mono text-[0.6875rem] tracking-[0.04em] text-muted-foreground uppercase">
+                    {fact.label}
+                  </dt>
+                  <dd className="text-[1.0625rem] font-normal text-foreground tabular-nums">
+                    {fact.value}
+                  </dd>
                 </div>
               ))}
             </dl>

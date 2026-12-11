@@ -38,7 +38,7 @@ export function LegalDocumentLayout({
         title={title}
         description={description}
         actions={
-          <span className="text-xs font-medium tracking-wider text-muted-foreground uppercase tabular-nums">
+          <span className="font-mono text-xs font-normal tracking-wider text-muted-foreground uppercase tabular-nums">
             Phiên bản {bookingPolicy.termsVersion}
           </span>
         }
@@ -61,9 +61,9 @@ export function LegalDocumentLayout({
           {children}
         </article>
 
-        <aside className="grid gap-6 rounded-xl border bg-card p-6 lg:sticky lg:top-24">
+        <aside className="bento-card grid gap-6 p-6 lg:sticky lg:top-24">
           <div className="grid gap-3">
-            <h2 className="text-sm font-semibold tracking-wider text-muted-foreground uppercase">
+            <h2 className="font-mono text-xs font-normal tracking-wider text-muted-foreground uppercase">
               Tài liệu liên quan
             </h2>
             <nav aria-label="Điều hướng tài liệu chính sách">
@@ -77,8 +77,8 @@ export function LegalDocumentLayout({
                         aria-current={isCurrent ? 'page' : undefined}
                         className={
                           isCurrent
-                            ? 'inline-flex min-h-11 w-full items-center rounded-md bg-muted px-3 font-medium text-foreground'
-                            : 'inline-flex min-h-11 w-full items-center rounded-md px-3 text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground'
+                            ? 'inline-flex min-h-11 w-full items-center rounded-full border border-border bg-surface-elevated px-4 font-medium text-foreground'
+                            : 'inline-flex min-h-11 w-full items-center rounded-full px-4 text-muted-foreground transition-colors hover:bg-surface-elevated/60 hover:text-foreground'
                         }
                       >
                         {item.label}

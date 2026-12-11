@@ -107,11 +107,11 @@ export const VnpayReturnPage: React.FC = () => {
       <div className="mx-auto grid max-w-2xl gap-6">
         <header className="grid gap-2">
           <p className="eyebrow">VNPay</p>
-          <h1 className="text-h1 font-bold">Kết quả thanh toán trực tuyến</h1>
+          <h1 className="text-h1 font-normal">Kết quả thanh toán trực tuyến</h1>
         </header>
 
         {isLoading ? (
-          <div className="grid gap-4 rounded-xl border bg-card p-6" role="status" aria-busy="true">
+          <div className="bento-card grid gap-4 p-6" role="status" aria-busy="true">
             <p className="text-sm text-muted-foreground">Đang xác thực giao dịch từ VNPay...</p>
             <Skeleton className="h-8 w-2/3" />
             <Skeleton className="h-24 w-full" />
@@ -123,7 +123,7 @@ export const VnpayReturnPage: React.FC = () => {
               <p className="mt-1">{errorMessage}</p>
             </Notice>
             <div className="flex flex-wrap gap-3">
-              <Button asChild>
+              <Button asChild variant="glass">
                 <Link to="/bookings" data-testid="vnpay-return-history-link">
                   Về lịch sử đặt phòng
                   <ArrowRight aria-hidden="true" />
@@ -133,7 +133,7 @@ export const VnpayReturnPage: React.FC = () => {
           </div>
         ) : result ? (
           <section
-            className="grid gap-6 rounded-xl border bg-card p-6"
+            className="bento-card grid gap-6 p-6 sm:p-7"
             data-testid="vnpay-return-status"
           >
             {isCancelledButPaid ? (
@@ -193,7 +193,7 @@ export const VnpayReturnPage: React.FC = () => {
 
             <DetailList>
               <DetailRow label="Mã đặt phòng">
-                <strong className="tabular-nums" data-testid="vnpay-return-booking-code">
+                <strong className="font-mono font-medium tabular-nums" data-testid="vnpay-return-booking-code">
                   {result.bookingCode}
                 </strong>
               </DetailRow>
@@ -217,7 +217,7 @@ export const VnpayReturnPage: React.FC = () => {
             </DetailList>
 
             <div className="flex flex-wrap gap-3">
-              <Button asChild>
+              <Button asChild variant="glass">
                 <Link to={`/bookings/${result.bookingId}`} data-testid="vnpay-return-booking-link">
                   Xem chi tiết đặt phòng
                   <ArrowRight aria-hidden="true" />

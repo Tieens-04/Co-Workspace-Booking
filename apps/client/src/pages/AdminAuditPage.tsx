@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { TerminalCursor } from '@/components/motion/ScrollReveal';
 import { usePageTitle } from '../hooks/usePageTitle';
 import {
   adminAuditApi,
@@ -100,7 +101,7 @@ export const AdminAuditPage: React.FC = () => {
         description="Ai đã thay đổi gì và khi nào: thanh toán, hủy, check-in, hoàn tất, không đến, đặt phòng khách vãng lai và trạng thái phòng."
       />
 
-      <Card className="p-5 sm:p-6">
+      <Card className="bento-card p-5 sm:p-6">
         <form
           noValidate
           onSubmit={applyFilters}
@@ -142,7 +143,7 @@ export const AdminAuditPage: React.FC = () => {
             />
           </Field>
           <div className="flex gap-2">
-            <Button type="submit" data-testid="audit-apply">
+            <Button type="submit" variant="glass" data-testid="audit-apply">
               <Search aria-hidden="true" />
               Lọc
             </Button>
@@ -154,7 +155,7 @@ export const AdminAuditPage: React.FC = () => {
       </Card>
 
       <section aria-labelledby="audit-list-title" className="grid gap-4">
-        <h2 id="audit-list-title" className="text-lg font-semibold">
+        <h2 id="audit-list-title" className="text-lg font-normal">
           Sự kiện gần nhất
         </h2>
         {isLoading && (
@@ -174,11 +175,11 @@ export const AdminAuditPage: React.FC = () => {
           />
         )}
         {!isLoading && !loadError && events.length > 0 && (
-          <ul className="divide-y rounded-lg border bg-card" data-testid="audit-list">
+          <ul className="grid gap-4" data-testid="audit-list">
             {events.map((event) => (
               <li
                 key={event.id}
-                className="grid gap-2 px-4 py-3"
+                className="bento-card list-virtual-row grid gap-3 p-5"
                 data-testid={`audit-row-${event.id}`}
               >
                 <div className="flex flex-wrap items-center gap-2">
@@ -190,30 +191,38 @@ export const AdminAuditPage: React.FC = () => {
                   </Badge>
                   <time
                     dateTime={event.createdAt}
-                    className="ml-auto text-sm text-muted-foreground tabular-nums"
+                    className="ml-auto font-mono text-xs text-muted-foreground tabular-nums"
                   >
                     {formatAuditTime(event.createdAt)}
                   </time>
                 </div>
-                <p className="text-sm break-all text-muted-foreground">
-                  ID: {event.entityId} · Người thực hiện: {event.actorId} ({event.actorRole})
-                </p>
-                <dl className="grid gap-1 text-sm">
-                  {describeChanges(event).map((change) => (
-                    <div key={change.key} className="flex flex-wrap gap-x-2">
-                      <dt className="text-muted-foreground">{change.label}:</dt>
-                      <dd className="break-words">
-                        {change.from !== null && (
-                          <>
-                            <span className="line-through opacity-70">{change.from}</span>
-                            {' → '}
-                          </>
-                        )}
-                        <span className="font-medium">{change.to}</span>
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
+                <div className="terminal-card grid gap-2 rounded-[16px] p-3.5 font-mono text-xs text-white/85">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[0.6875rem] tracking-[0.06em] text-glass-bloom uppercase">
+                      LOG // {event.entityType}
+                    </span>
+                    <TerminalCursor className="bg-glass-bloom" />
+                  </div>
+                  <p className="break-all text-white/70">
+                    ID: {event.entityId} · Người thực hiện: {event.actorId} ({event.actorRole})
+                  </p>
+                  <dl className="grid gap-1">
+                    {describeChanges(event).map((change) => (
+                      <div key={change.key} className="flex flex-wrap gap-x-2">
+                        <dt className="text-white/65">{change.label}:</dt>
+                        <dd className="break-words text-white">
+                          {change.from !== null && (
+                            <>
+                              <span className="text-white/55 line-through">{change.from}</span>
+                              {' → '}
+                            </>
+                          )}
+                          <span className="text-glass-bloom">{change.to}</span>
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
               </li>
             ))}
           </ul>

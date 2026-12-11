@@ -60,10 +60,10 @@ export const DashboardTrendsSection: React.FC<DashboardTrendsSectionProps> = ({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-lg font-semibold tracking-tight">
+          <h2 className="text-lg font-normal tracking-tight">
             Báo cáo xu hướng & Hiệu suất phòng
           </h2>
-          <p className="text-xs text-muted-foreground tabular-nums">
+          <p className="font-mono text-xs text-muted-foreground tabular-nums">
             Khoảng {summary.totalBookings} đơn đặt · Tỷ lệ hủy:{' '}
             <strong className="font-semibold text-foreground" data-testid="trends-cancel-rate">
               {summary.cancelRate}%

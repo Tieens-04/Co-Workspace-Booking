@@ -57,7 +57,7 @@ const TABLE_CLASS = cn('md:min-w-[980px]', st.table);
 
 function BookingTableHeader() {
   return (
-    <TableHeader className={cn('bg-muted/40', st.header)}>
+    <TableHeader className={cn('bg-surface-elevated', st.header)}>
       <TableRow className="hover:bg-transparent">
         {COLUMNS.map((col) => (
           <TableHead key={col.label} scope="col" className={cn(adminHeadClass, col.className)}>
@@ -238,7 +238,7 @@ export function AdminBookingTable({
                     className={cn(CELL_CLASS, st.full, st.noLabel)}
                   >
                     <strong
-                      className="font-bold tracking-[0.01em] tabular-nums max-md:text-base"
+                      className="font-mono font-medium tracking-[0.02em] tabular-nums max-md:text-base"
                       data-testid={`booking-code-${booking.id}`}
                     >
                       {booking.bookingCode}
@@ -259,7 +259,7 @@ export function AdminBookingTable({
 
                   <TableCell data-label={COLUMNS[1].label} className={cn(CELL_CLASS, st.full)}>
                     <span
-                      className="block font-semibold"
+                      className="block font-medium"
                       data-testid={`customer-name-${booking.id}`}
                     >
                       {booking.customer.name}
@@ -298,7 +298,7 @@ export function AdminBookingTable({
 
                   <TableCell
                     data-label={COLUMNS[3].label}
-                    className={cn(CELL_CLASS, 'text-right font-bold tabular-nums')}
+                    className={cn(CELL_CLASS, 'text-right font-mono font-medium tabular-nums')}
                   >
                     {formatCurrency(booking.totalAmount)}
                   </TableCell>

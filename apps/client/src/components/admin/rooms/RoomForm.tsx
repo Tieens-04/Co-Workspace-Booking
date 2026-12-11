@@ -90,7 +90,7 @@ export function RoomForm({
   return (
     <section
       className={cn(
-        'grid min-w-0 animate-rise gap-5 rounded-xl border bg-card p-5 sm:p-6',
+        'bento-card grid min-w-0 animate-rise gap-5 p-5 sm:p-6',
         className,
       )}
       data-testid="admin-room-form"
@@ -103,7 +103,7 @@ export function RoomForm({
             id="admin-room-form-title"
             ref={headingRef}
             tabIndex={-1}
-            className="scroll-mt-6 text-h3 outline-none"
+            className="scroll-mt-6 text-h3 font-normal outline-none"
           >
             {isEditing ? 'Chỉnh Sửa Phòng' : 'Thêm Phòng Mới'}
           </h2>
@@ -295,6 +295,7 @@ export function RoomForm({
           </Button>
           <Button
             type="submit"
+            variant="glass"
             disabled={
               isBusy || isConfirmingMaintenance || isLoadingAmenities || Boolean(amenitiesError)
             }

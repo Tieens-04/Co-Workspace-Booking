@@ -86,16 +86,16 @@ export const ResetPasswordPage: React.FC = () => {
     <div className="grid gap-8">
       <div className="grid gap-3">
         <p className="eyebrow">Khôi phục tài khoản</p>
-        <h1 className="text-h1 font-bold tracking-[-0.035em]">Đặt lại mật khẩu</h1>
+        <h1 className="text-h1 font-normal tracking-[-0.025em]">Đặt lại mật khẩu</h1>
       </div>
 
-      <Card className="gap-5 px-6 py-7 shadow-soft sm:px-8">
+      <Card className="glass-panel gap-5 rounded-[24px] px-6 py-7 sm:px-8">
         {done ? (
           <div className="grid gap-4" data-testid="reset-password-done">
             <AuthNotice tone="success">
               Đặt lại mật khẩu thành công. Hãy đăng nhập bằng mật khẩu mới.
             </AuthNotice>
-            <Button asChild size="lg">
+            <Button asChild variant="glass" size="lg">
               <Link to="/login">Đăng nhập</Link>
             </Button>
           </div>
@@ -160,7 +160,7 @@ export const ResetPasswordPage: React.FC = () => {
                 disabled={isSubmitting}
               />
             </Field>
-            <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
+            <Button type="submit" variant="glass" size="lg" className="w-full" disabled={isSubmitting}>
               {isSubmitting && <LoaderCircle aria-hidden="true" className="animate-spin" />}
               {isSubmitting ? 'Đang đặt lại...' : 'Đặt lại mật khẩu'}
             </Button>

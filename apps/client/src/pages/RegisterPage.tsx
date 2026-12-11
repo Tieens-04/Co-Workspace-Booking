@@ -129,14 +129,14 @@ export const RegisterPage: React.FC = () => {
     <Stagger stagger={0.06} className="grid gap-8">
       <StaggerItem className="grid gap-3">
         <p className="eyebrow">Tài khoản khách hàng</p>
-        <h1 className="text-h1 font-bold tracking-[-0.035em]">Đăng ký tài khoản</h1>
+        <h1 className="text-h1 font-normal tracking-[-0.025em]">Đăng ký tài khoản</h1>
         <p className="text-[0.9375rem] text-muted-foreground">
           Tạo tài khoản khách hàng để bắt đầu đặt chỗ
         </p>
       </StaggerItem>
 
       <StaggerItem>
-        <Card className="gap-5 px-6 py-7 shadow-soft sm:px-8">
+        <Card className="glass-panel gap-5 rounded-[24px] px-6 py-7 sm:px-8">
           <AnimatePresence mode="wait">
             {generalError && (
               <m.div
@@ -321,7 +321,7 @@ export const RegisterPage: React.FC = () => {
               )}
             </div>
 
-            <Button type="submit" size="lg" className="mt-1 w-full" disabled={isSubmitting}>
+            <Button type="submit" variant="glass" size="lg" className="mt-1 w-full" disabled={isSubmitting}>
               {isSubmitting && <LoaderCircle aria-hidden="true" className="animate-spin" />}
               {isSubmitting ? 'Đang tạo tài khoản...' : 'Đăng ký'}
             </Button>

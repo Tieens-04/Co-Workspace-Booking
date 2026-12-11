@@ -170,7 +170,7 @@ export const AdminUsersPage: React.FC = () => {
         </Alert>
       )}
 
-      <Card className="p-5 sm:p-6">
+      <Card className="bento-card p-5 sm:p-6">
         <form
           noValidate
           onSubmit={applyFilters}
@@ -213,7 +213,7 @@ export const AdminUsersPage: React.FC = () => {
             </NativeSelect>
           </Field>
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" data-testid="user-apply">
+            <Button type="submit" variant="glass" data-testid="user-apply">
               <Search aria-hidden="true" />
               Tìm
             </Button>
@@ -225,10 +225,10 @@ export const AdminUsersPage: React.FC = () => {
       </Card>
 
       <section aria-labelledby="user-list-title" className="grid gap-4">
-        <h2 id="user-list-title" className="text-lg font-semibold">
+        <h2 id="user-list-title" className="text-lg font-normal">
           Tài khoản
           {pagination && !isLoading && !loadError && (
-            <span className="ml-2 text-sm font-normal text-muted-foreground">
+            <span className="ml-2 font-mono text-sm font-normal text-muted-foreground tabular-nums">
               ({pagination.total})
             </span>
           )}
@@ -250,11 +250,11 @@ export const AdminUsersPage: React.FC = () => {
           />
         )}
         {!isLoading && !loadError && items.length > 0 && (
-          <ul className="divide-y rounded-lg border bg-card" data-testid="user-list">
+          <ul className="bento-card divide-y divide-border" data-testid="user-list">
             {items.map((user) => (
               <li
                 key={user.id}
-                className="flex flex-wrap items-start gap-3 px-4 py-3"
+                className="list-virtual-row flex flex-wrap items-start gap-3 px-4 py-3.5"
                 data-testid={`user-row-${user.id}`}
               >
                 <div className="min-w-0 flex-1 basis-64">
@@ -263,7 +263,7 @@ export const AdminUsersPage: React.FC = () => {
                     {user.email}
                     {user.phoneNumber && ` · ${user.phoneNumber}`}
                   </p>
-                  <p className="text-sm text-muted-foreground tabular-nums">
+                  <p className="font-mono text-xs text-muted-foreground tabular-nums">
                     {user.bookingCount} lượt đặt · {user.noShowCount} lần không đến ·{' '}
                     {user.upcomingBookingCount} sắp tới
                     {user.lastBookingAt && ` · Đặt gần nhất ${formatAuditTime(user.lastBookingAt)}`}

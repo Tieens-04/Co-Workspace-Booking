@@ -16,10 +16,10 @@ export function GuestBookingSuccess({ booking, onCreateAnother }: GuestBookingSu
     <div
       role="status"
       data-testid="guest-booking-success-box"
-      className="grid animate-rise gap-4 rounded-xl border border-status-success-border bg-status-success-bg p-5"
+      className="grid animate-rise gap-4 rounded-[20px] border border-status-success-border bg-status-success-bg p-5"
     >
       <div className="grid gap-1 text-status-success">
-        <h3 className="flex items-center gap-2 text-h3">
+        <h3 className="flex items-center gap-2 text-h3 font-normal">
           <CircleCheck aria-hidden="true" className="size-5 shrink-0" />
           {isRegisteredCustomer
             ? 'Đặt phòng hộ khách có tài khoản thành công!'
@@ -46,7 +46,7 @@ export function GuestBookingSuccess({ booking, onCreateAnother }: GuestBookingSu
           </p>
         )}
       </div>
-      <div className="rounded-lg border bg-card p-4 text-card-foreground">
+      <div className="rounded-[16px] border border-border bg-card p-4 text-card-foreground">
         <BookingSummary
           booking={{
             id: booking.id,
@@ -69,6 +69,7 @@ export function GuestBookingSuccess({ booking, onCreateAnother }: GuestBookingSu
       <div>
         <Button
           type="button"
+          variant="glass"
           onClick={onCreateAnother}
           data-testid="create-another-guest-booking-btn"
         >

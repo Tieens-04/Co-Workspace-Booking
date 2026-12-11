@@ -52,9 +52,9 @@ export function ReportExport() {
   };
 
   return (
-    <Card className="gap-4 p-5" data-testid="report-export">
+    <Card className="bento-card gap-4 p-5" data-testid="report-export">
       <div>
-        <h2 className="text-base font-semibold">Xuất báo cáo CSV</h2>
+        <h2 className="text-base font-normal">Xuất báo cáo CSV</h2>
         <p className="text-sm text-muted-foreground">
           Theo ngày bắt đầu (giờ Việt Nam), tối đa {MAX_DAYS} ngày và 10.000 đơn mỗi lần.
         </p>

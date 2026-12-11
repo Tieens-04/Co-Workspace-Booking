@@ -61,7 +61,7 @@ export function BookingFilters({
   onClear,
 }: BookingFiltersProps) {
   return (
-    <section aria-label="Bộ lọc đặt phòng" className="rounded-xl border bg-card p-5">
+    <section aria-label="Bộ lọc đặt phòng" className="bento-card p-5">
       <form
         onSubmit={onSubmit}
         className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
@@ -171,7 +171,7 @@ export function BookingFilters({
         </Field>
 
         <div className="flex gap-2">
-          <Button type="submit" className="flex-1" data-testid="apply-filters-btn">
+          <Button type="submit" variant="glass" className="flex-1" data-testid="apply-filters-btn">
             <Search aria-hidden="true" />
             Tìm kiếm
           </Button>

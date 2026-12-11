@@ -12,7 +12,7 @@ import { EmptyState, ErrorState } from '../components/common/EmptyState';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { DetailList, DetailRow } from '../components/booking/DetailList';
 import { Notice } from '../components/booking/Notice';
-import { CopyCodeButton } from '../components/booking/CopyCodeButton';
+import { TerminalReceiptCard } from '../components/booking/TerminalReceiptCard';
 import { PaymentInstructions } from '../components/booking/PaymentInstructions';
 import { BookingTimeRange } from '../components/booking/BookingTimeRange';
 import { AddToCalendarMenu } from '../components/booking/AddToCalendarMenu';
@@ -198,7 +198,7 @@ export const BookingConfirmationPage: React.FC = () => {
               role="status"
             >
               <SuccessMark />
-              <h1 className="max-w-[20ch] text-display-lg font-bold">
+              <h1 className="max-w-[20ch] text-display-lg font-normal">
                 Đặt không gian làm việc thành công!
               </h1>
               <p className="max-w-[60ch] text-[0.9375rem] text-muted-foreground">
@@ -208,24 +208,17 @@ export const BookingConfirmationPage: React.FC = () => {
 
             <div className="grid gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-start lg:gap-12">
               <section
-                className="grid gap-6 rounded-xl border bg-card p-6 text-card-foreground shadow-soft sm:p-8"
+                className="bento-card grid gap-6 p-6 text-card-foreground sm:p-8"
                 aria-label="Thông tin đặt phòng"
               >
-                <div className="grid gap-4 border-b border-dashed border-input pb-6 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-                  <div className="grid min-w-0 gap-1.5">
-                    <p className="eyebrow">Mã đặt phòng</p>
-                    <p
-                      className="text-[1.75rem] leading-tight font-bold tracking-[0.01em] break-all tabular-nums sm:text-[2.25rem]"
-                      data-testid="booking-confirmation-code"
-                      data-booking-code={booking.bookingCode}
-                    >
-                      <strong className="font-bold" data-testid="booking-success-code">
-                        {booking.bookingCode}
-                      </strong>
-                    </p>
-                  </div>
-                  <CopyCodeButton code={booking.bookingCode} className="justify-self-start" />
-                </div>
+                <TerminalReceiptCard
+                  bookingCode={booking.bookingCode}
+                  bookingStatus={booking.status}
+                  paymentStatus={booking.paymentStatus}
+                  subtitle={booking.room.name}
+                  codeTestId="booking-confirmation-code"
+                  codeInnerTestId="booking-success-code"
+                />
 
                 <DetailList className="border-t-0">
                   <DetailRow label="Phòng làm việc">
@@ -281,7 +274,7 @@ export const BookingConfirmationPage: React.FC = () => {
                   >
                     <span data-testid="booking-confirmation-total">
                       <strong
-                        className="text-[1.75rem] leading-tight font-bold tabular-nums"
+                        className="font-mono text-[1.75rem] leading-tight font-normal tabular-nums"
                         data-testid="booking-success-total"
                       >
                         {formatCurrency(booking.totalAmount)}
@@ -293,7 +286,7 @@ export const BookingConfirmationPage: React.FC = () => {
 
               <aside className="grid gap-8" aria-labelledby="confirmation-next-heading">
                 <section className="grid gap-4">
-                  <h2 id="confirmation-next-heading" className="text-h3 font-bold">
+                  <h2 id="confirmation-next-heading" className="text-h3 font-normal">
                     Bước tiếp theo
                   </h2>
                   {booking.status === 'CONFIRMED' && booking.roomUnavailable && (
@@ -342,7 +335,7 @@ export const BookingConfirmationPage: React.FC = () => {
                 <nav className="grid gap-2" aria-label="Thao tác tiếp theo">
                   <AddToCalendarMenu booking={booking} className="w-full justify-between" />
                   {booking.id && (
-                    <Button asChild className="w-full justify-between">
+                    <Button asChild variant="glass" className="w-full justify-between">
                       <Link
                         to={`/bookings/${booking.id}`}
                         data-testid="confirmation-view-detail-btn"

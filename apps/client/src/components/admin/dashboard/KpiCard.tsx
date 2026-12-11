@@ -2,7 +2,7 @@ import type * as React from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { m } from 'motion/react';
 import { Skeleton } from '@/components/ui/skeleton';
-import { EASE_EDITORIAL, fadeRise } from '@/lib/motion';
+import { EASE_EDITORIAL, terminalRowIn } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 
 interface KpiCardProps {
@@ -31,18 +31,18 @@ export function KpiCard({
   return (
     <m.article
       data-testid={testId}
-      variants={fadeRise}
+      variants={terminalRowIn}
       className={cn(
-        'grid content-start gap-3 rounded-xl border bg-card p-5 text-card-foreground',
+        'bento-card grid content-start gap-3 p-5 text-card-foreground sm:p-6',
         className,
       )}
     >
       <div className="flex items-center justify-between gap-3">
-        <p className="eyebrow text-[0.6875rem]">{label}</p>
+        <p className="eyebrow font-mono text-[0.6875rem]">{label}</p>
         {Icon && (
           <span
             aria-hidden="true"
-            className="grid size-8 shrink-0 place-items-center rounded-md bg-primary/10 text-primary"
+            className="grid size-9 shrink-0 place-items-center rounded-[12px] border border-border bg-surface-elevated text-primary"
           >
             <Icon className="size-4" strokeWidth={1.75} />
           </span>
@@ -50,13 +50,13 @@ export function KpiCard({
       </div>
       <p
         data-testid={valueTestId}
-        className="text-[1.75rem] leading-tight font-bold tracking-[-0.02em] tabular-nums sm:text-[2rem]"
+        className="font-mono text-[1.75rem] leading-tight font-normal tracking-[-0.02em] tabular-nums sm:text-[2rem]"
       >
         {value}
       </p>
       {visual}
       {children && (
-        <div className="grid gap-1 border-t pt-3 text-[0.8125rem] text-muted-foreground tabular-nums">
+        <div className="grid gap-1 border-t border-border/70 pt-3 text-[0.8125rem] text-muted-foreground tabular-nums">
           {children}
         </div>
       )}
@@ -68,7 +68,7 @@ export function KpiCard({
 export function KpiCardSkeleton() {
   return (
     <div
-      className="grid min-h-[140px] content-start gap-4 rounded-xl border bg-card p-5"
+      className="bento-card grid min-h-[140px] content-start gap-4 p-5 sm:p-6"
       data-testid="kpi-skeleton-card"
     >
       <Skeleton className="h-3.5 w-3/5" />

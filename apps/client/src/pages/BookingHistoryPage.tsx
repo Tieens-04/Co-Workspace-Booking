@@ -295,7 +295,7 @@ export const BookingHistoryPage: React.FC = () => {
         {/* Loading State */}
         {effectiveIsLoading && (
           <div
-            className="divide-y border-y"
+            className="bento-card divide-y divide-border px-5 sm:px-6"
             role="status"
             aria-busy="true"
             aria-label="Đang tải lịch sử đặt phòng"
@@ -373,7 +373,7 @@ export const BookingHistoryPage: React.FC = () => {
                 // Replays when the filter or page changes so the new list reads as new.
                 key={`${effectivePagination.page}-${effectiveBookings[0]?.id ?? ''}`}
                 stagger={0.04}
-                className="divide-y border-y"
+                className="bento-card divide-y divide-border px-5 sm:px-6"
                 aria-label="Danh sách đơn đặt phòng"
                 data-testid="booking-history-list"
               >

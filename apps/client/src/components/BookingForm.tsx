@@ -859,7 +859,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({
             className="py-4"
           >
             <strong
-              className="text-[1.75rem] leading-tight font-bold tracking-[-0.02em] tabular-nums"
+              className="font-mono text-[1.75rem] leading-tight font-normal tracking-[-0.02em] tabular-nums"
               data-testid="review-estimated-total"
             >
               {seriesPreview
@@ -899,6 +899,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({
           </Button>
           <Button
             type="button"
+            variant="glass"
             size="lg"
             onClick={handleFinalSubmit}
             disabled={isSubmitting || hasBookingConflict || !canConfirmSeries}
@@ -933,7 +934,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({
         titleId="booking-form-heading"
         aside={
           <p className="text-right text-sm leading-tight">
-            <span className="block font-bold tabular-nums">{formatVnd(pricePerHour)}</span>
+            <span className="block font-mono font-medium tabular-nums">{formatVnd(pricePerHour)}</span>
             <span className="text-xs text-muted-foreground">Đơn giá</span>
           </p>
         }
@@ -1135,7 +1136,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({
         </div>
 
         <div
-          className="grid gap-3 rounded-lg border bg-muted/20 p-3.5"
+          className="grid gap-3 rounded-[16px] border border-border bg-card/70 p-3.5"
           data-testid="booking-recurrence-section"
         >
           <div className="grid gap-3 @md:grid-cols-2">
@@ -1213,7 +1214,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({
               label={<span className="font-semibold text-foreground">Ước tính tổng tiền</span>}
               className="py-4"
             >
-              <span className="text-[1.75rem] leading-tight font-bold tracking-[-0.02em] tabular-nums">
+              <span className="font-mono text-[1.75rem] leading-tight font-normal tracking-[-0.02em] tabular-nums">
                 <SwapValue value={preview.estimatedTotal}>
                   {formatCurrency(preview.estimatedTotal)}
                 </SwapValue>
@@ -1231,6 +1232,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({
 
         <Button
           type="submit"
+          variant="glass"
           size="lg"
           className="w-full"
           disabled={
@@ -1255,7 +1257,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({
 };
 
 const PANEL_CLASS =
-  '@container grid gap-5 rounded-xl border bg-card p-5 text-card-foreground shadow-soft sm:p-6';
+  '@container grid gap-5 glass-panel rounded-[24px] p-5 text-card-foreground sm:p-6';
 
 interface PanelHeaderProps {
   title: string;
@@ -1275,7 +1277,7 @@ const PanelHeader: React.FC<PanelHeaderProps> = ({
   <div className="flex items-start justify-between gap-4 border-b pb-4">
     <div className="grid min-w-0 gap-1.5">
       {eyebrow && <p className="eyebrow">{eyebrow}</p>}
-      <h2 id={titleId} className="text-h3 font-bold">
+      <h2 id={titleId} className="text-h3 font-normal">
         {title}
       </h2>
       {description && <p className="text-sm text-muted-foreground">{description}</p>}

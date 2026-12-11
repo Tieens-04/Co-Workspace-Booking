@@ -516,7 +516,7 @@ export const AdminClosuresPage: React.FC = () => {
         title="Quản lý khung đóng cửa"
         description="Thiết lập lịch nghỉ lễ, bảo trì toàn cơ sở hoặc đóng cửa theo phòng. Hệ thống tự động chặn đặt phòng trong các khung giờ này."
         actions={
-          <Button onClick={openCreateModal} data-testid="btn-add-closure">
+          <Button variant="glass" onClick={openCreateModal} data-testid="btn-add-closure">
             <Plus aria-hidden="true" className="size-4" />
             Thêm khung đóng cửa
           </Button>
@@ -524,7 +524,7 @@ export const AdminClosuresPage: React.FC = () => {
       />
 
       {/* Filter bar */}
-      <Card className="p-4 sm:p-5">
+      <Card className="bento-card p-4 sm:p-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="flex flex-1 flex-col gap-4 sm:flex-row sm:items-end">
             <Field id={filterRoomId} label="Lọc theo phòng" className="w-full sm:w-64">
@@ -590,7 +590,7 @@ export const AdminClosuresPage: React.FC = () => {
           onRetry={() => void loadClosures()}
         />
       ) : isLoading && closures.length === 0 ? (
-        <Card className="p-6">
+        <Card className="bento-card p-6">
           <div className="space-y-4">
             <Skeleton className="h-8 w-1/3" />
             <Skeleton className="h-12 w-full" />
@@ -604,7 +604,7 @@ export const AdminClosuresPage: React.FC = () => {
           title="Chưa có khung đóng cửa nào"
           description="Hiện tại không có lịch nghỉ lễ hoặc khung bảo trì nào được ghi nhận."
           action={
-            <Button onClick={openCreateModal} data-testid="btn-empty-add-closure">
+            <Button variant="glass" onClick={openCreateModal} data-testid="btn-empty-add-closure">
               <Plus aria-hidden="true" className="size-4" />
               Thêm khung đóng cửa
             </Button>
@@ -614,7 +614,7 @@ export const AdminClosuresPage: React.FC = () => {
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
           <div className={st.frame}>
             <Table className={cn('md:min-w-[760px]', st.table)} data-testid="closures-table">
-              <TableHeader className={cn('bg-muted/40', st.header)}>
+              <TableHeader className={cn('bg-surface-elevated', st.header)}>
                 <TableRow className="hover:bg-transparent">
                   <TableHead className={adminHeadClass}>Phạm vi</TableHead>
                   <TableHead className={adminHeadClass}>Bắt đầu</TableHead>
@@ -652,13 +652,13 @@ export const AdminClosuresPage: React.FC = () => {
                     </TableCell>
                     <TableCell
                       data-label="Bắt đầu"
-                      className={cn('px-4 py-3 tabular-nums text-muted-foreground', st.cell)}
+                      className={cn('px-4 py-3 font-mono tabular-nums text-muted-foreground', st.cell)}
                     >
                       {formatDisplayTime(closure.startTime)}
                     </TableCell>
                     <TableCell
                       data-label="Kết thúc"
-                      className={cn('px-4 py-3 tabular-nums text-muted-foreground', st.cell)}
+                      className={cn('px-4 py-3 font-mono tabular-nums text-muted-foreground', st.cell)}
                     >
                       {formatDisplayTime(closure.endTime)}
                     </TableCell>
