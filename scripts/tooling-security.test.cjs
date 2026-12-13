@@ -981,6 +981,9 @@ test('docker-compose.yml forwards all VNPAY_* vars and .env*.example templates s
     for (const [key, expected] of Object.entries(vnpayOverrides)) {
       assert.equal(overrideParsed.services.server.environment[key], expected);
     }
+  }
+});
+
 test('docs/application-reference.md matches live routes, GET /rooms query, AUDIT_ACTIONS, and server directory structure (A01-07)', async () => {
   const repoRoot = path.resolve(__dirname, '..');
   const [doc, auditRepoSource] = await Promise.all([
