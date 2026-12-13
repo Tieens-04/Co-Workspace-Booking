@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import request from 'supertest';
-import { Role, BookingStatus, PaymentStatus, Prisma } from '@prisma/client';
+import { Role, BookingStatus, PaymentStatus, RoomStatus, Prisma } from '@prisma/client';
 import app from '../app.js';
 import { generateToken } from '../utils/jwt.util.js';
 import { bookingRepository, BookingRepository } from '../repositories/booking.repository.js';
@@ -399,14 +399,24 @@ describe('Critical Booking Regression & Edge-Case Unit Tests (CWB-28)', () => {
         id: 'new-booking-uuid',
         bookingCode: 'CS-20261014-NEW1',
         roomId: validRoomId,
-        room: { id: validRoomId, name: 'Conference Room' },
+        room: { id: validRoomId, name: 'Conference Room', status: RoomStatus.AVAILABLE },
         startTime: slot.startDate,
         endTime: slot.endDate,
+        checkedInAt: null,
+        attendanceTrackingEnabled: true,
         totalAmount: new Prisma.Decimal('200.00'),
         note: null,
         status: BookingStatus.CONFIRMED,
         paymentStatus: PaymentStatus.UNPAID,
         paymentMethod: null,
+        paidAt: null,
+        cancellationReason: null,
+        cancelledAt: null,
+        cancelledBy: null,
+        refundedAmount: new Prisma.Decimal('0.00'),
+        seriesId: null,
+        seriesIndex: null,
+        series: null,
       };
 
       const mockTx = {
@@ -521,14 +531,24 @@ describe('Critical Booking Regression & Edge-Case Unit Tests (CWB-28)', () => {
             id: 'guest-booking-uuid',
             bookingCode: 'CS-20261014-GST1',
             roomId: validRoomId,
-            room: { id: validRoomId, name: 'Conference Room' },
+            room: { id: validRoomId, name: 'Conference Room', status: RoomStatus.AVAILABLE },
             startTime: slot.startDate,
             endTime: slot.endDate,
+            checkedInAt: null,
+            attendanceTrackingEnabled: true,
             totalAmount: new Prisma.Decimal('200.00'),
             note: null,
             status: BookingStatus.CONFIRMED,
             paymentStatus: PaymentStatus.UNPAID,
             paymentMethod: null,
+            paidAt: null,
+            cancellationReason: null,
+            cancelledAt: null,
+            cancelledBy: null,
+            refundedAmount: new Prisma.Decimal('0.00'),
+            seriesId: null,
+            seriesIndex: null,
+            series: null,
           }),
         },
       };

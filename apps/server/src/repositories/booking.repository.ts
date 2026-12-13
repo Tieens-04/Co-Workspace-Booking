@@ -283,8 +283,6 @@ export type CreatedBookingResult = BookingResponseDto & { idempotentReplay?: boo
 /** Result of rescheduleBooking; `isRescheduled` signals whether schedule fields actually changed. */
 export type RescheduledBookingResult = BookingResponseDto & { isRescheduled: boolean };
 
-const createdBookingInclude = { room: { select: { id: true, name: true } } } as const;
-
 export function isBookingOngoing(
   booking: {
     status: BookingStatus;
@@ -299,33 +297,6 @@ export function isBookingOngoing(
     booking.startTime.getTime() <= nowMs &&
     nowMs < booking.endTime.getTime()
   );
-}
-
-function toBookingResponse(
-  booking: Prisma.BookingGetPayload<{ include: typeof createdBookingInclude }>,
-): BookingResponseDto {
-  return {
-    id: booking.id,
-    bookingCode: booking.bookingCode,
-    room: { id: booking.room.id, name: booking.room.name },
-    startTime: booking.startTime,
-    endTime: booking.endTime,
-    checkedInAt: booking.checkedInAt,
-    attendanceTrackingEnabled: booking.attendanceTrackingEnabled,
-    totalAmount: booking.totalAmount.toFixed(2),
-    note: booking.note,
-    status: booking.status,
-    paymentStatus: booking.paymentStatus,
-    paymentMethod: booking.paymentMethod,
-    paidAt: booking.paidAt,
-    roomUnavailable: false,
-    roomUnavailableReason: null,
-    roomUnavailableCause: null,
-    seriesId: booking.seriesId ?? null,
-    seriesIndex: booking.seriesIndex ?? null,
-    seriesCount: null,
-    seriesIntervalWeeks: null,
-  };
 }
 
 export function assertValidBookingIdentity(data: BookingIdentity): void {
@@ -731,9 +702,12 @@ export interface AdminBookingRepositoryContract {
   createAdminCustomerBooking(
     data: CreateBookingRepoInput,
   ): Promise<AdminBookingResponseDto & { idempotentReplay?: boolean }>;
+  createAdminGuestBooking(
+    data: CreateBookingRepoInput,
+  ): Promise<AdminBookingResponseDto & { idempotentReplay?: boolean }>;
   findManyAndCountForAdmin(
     filter: FindAdminBookingsFilter,
-    now?: Date,
+    now: Date,
   ): Promise<[number, AdminBookingResponseDto[]]>;
   confirmPaymentForAdmin(
     id: string,
@@ -932,33 +906,33 @@ export class BookingRepository
       onReplay: async (tx, previousId, replayNow) => {
         const original = await tx.booking.findUniqueOrThrow({
           where: { id: previousId },
-          include: { room: { select: { id: true, name: true, status: true } } },
+          select: bookingReadSelect,
         });
         const closures = await loadOverlappingClosuresForConfirmed(tx, [original], replayNow);
         return {
-          ...toBookingResponse(original),
-          ...resolveBookingRoomUnavailability(original, closures, undefined, replayNow),
+          ...mapBookingRecordToDto(original, closures, replayNow),
           idempotentReplay: true,
         };
       },
-      onCreate: async (tx, createData) => {
+      onCreate: async (tx, createData, txNow) => {
         const createdBooking = await tx.booking.create({
           data: createData,
-          include: createdBookingInclude,
+          select: bookingReadSelect,
         });
         return {
           id: createdBooking.id,
-          result: toBookingResponse(createdBooking),
+          result: mapBookingRecordToDto(createdBooking, [], txNow),
         };
       },
     });
   }
 
-  async createAdminCustomerBooking(
+  private async executeCreateAdminBooking(
     data: CreateBookingRepoInput,
+    customerLockMode: CustomerLockMode,
   ): Promise<AdminBookingResponseDto & { idempotentReplay?: boolean }> {
     return this.executeCreateBooking(data, {
-      customerLockMode: 'ADMIN_FOR_CUSTOMER',
+      customerLockMode,
       onReplay: async (tx, previousId, replayNow) => {
         const original = await tx.booking.findUniqueOrThrow({
           where: { id: previousId },
@@ -981,6 +955,18 @@ export class BookingRepository
         };
       },
     });
+  }
+
+  async createAdminCustomerBooking(
+    data: CreateBookingRepoInput,
+  ): Promise<AdminBookingResponseDto & { idempotentReplay?: boolean }> {
+    return this.executeCreateAdminBooking(data, 'ADMIN_FOR_CUSTOMER');
+  }
+
+  async createAdminGuestBooking(
+    data: CreateBookingRepoInput,
+  ): Promise<AdminBookingResponseDto & { idempotentReplay?: boolean }> {
+    return this.executeCreateAdminBooking(data, 'SELF');
   }
 
   async findManyAndCountForUser(
@@ -1544,7 +1530,7 @@ export class BookingRepository
 
   async findManyAndCountForAdmin(
     filter: FindAdminBookingsFilter,
-    now: Date = new Date(),
+    now: Date,
   ): Promise<[number, AdminBookingResponseDto[]]> {
     const orderBy: Prisma.BookingOrderByWithRelationInput[] = [
       { startTime: 'desc' },

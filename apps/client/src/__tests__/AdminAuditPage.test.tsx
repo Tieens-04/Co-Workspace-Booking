@@ -146,4 +146,223 @@ describe('AdminAuditPage (CWB-67)', () => {
       ),
     );
   });
+
+  it('omits structurally unchanged JSON arrays/objects and formats sessions, arrays, empty arrays, and plain objects without [object Object] (A01-06)', () => {
+    const unchangedSession = {
+      bookingCode: 'CS-20261110-S001',
+      roomId: 'room-1',
+      startTime: '2026-11-10T02:00:00.000Z',
+      endTime: '2026-11-10T04:00:00.000Z',
+      totalAmount: '200000.00',
+    };
+
+    const unchangedChanges = describeChanges({
+      before: {
+        sessions: [{ ...unchangedSession }],
+        metadata: { tags: ['vip', 'quiet'], nested: { ok: true } },
+        bookingCodes: ['CS-1', 'CS-2'],
+      },
+      after: {
+        sessions: [{ ...unchangedSession }],
+        metadata: { nested: { ok: true }, tags: ['vip', 'quiet'] },
+        bookingCodes: ['CS-1', 'CS-2'],
+        dayOffset: 0,
+      },
+    });
+    expect(unchangedChanges).toEqual([
+      { key: 'dayOffset', label: 'Độ lệch ngày', from: '—', to: '0' },
+    ]);
+
+    const roomOnlyRescheduleChanges = describeChanges({
+      before: {
+        sessions: [
+          {
+            bookingCode: 'CS-20261110-S001',
+            roomId: 'room-a',
+            startTime: '2026-11-10T02:00:00.000Z',
+            endTime: '2026-11-10T04:00:00.000Z',
+            totalAmount: '200000.00',
+          },
+        ],
+      },
+      after: {
+        reason: 'Chuyển phòng rộng hơn',
+        dayOffset: 0,
+        startTimeOfDay: '09:00',
+        endTimeOfDay: '11:00',
+        sessions: [
+          {
+            bookingCode: 'CS-20261110-S001',
+            roomId: 'room-b',
+            startTime: '2026-11-10T02:00:00.000Z',
+            endTime: '2026-11-10T04:00:00.000Z',
+            totalAmount: '200000.00',
+          },
+        ],
+      },
+    });
+    expect(roomOnlyRescheduleChanges).toEqual([
+      {
+        key: 'sessions',
+        label: 'Danh sách buổi',
+        from: 'CS-20261110-S001 (2026-11-10 09:00–11:00, phòng room-a, 200000.00)',
+        to: 'CS-20261110-S001 (2026-11-10 09:00–11:00, phòng room-b, 200000.00)',
+      },
+      { key: 'reason', label: 'Lý do', from: '—', to: 'Chuyển phòng rộng hơn' },
+      { key: 'dayOffset', label: 'Độ lệch ngày', from: '—', to: '0' },
+      { key: 'startTimeOfDay', label: 'Giờ bắt đầu mới', from: '—', to: '09:00' },
+      { key: 'endTimeOfDay', label: 'Giờ kết thúc mới', from: '—', to: '11:00' },
+    ]);
+
+    const miscChanges = describeChanges({
+      before: null,
+      after: {
+        bookingCodes: [],
+        extra: { note: 'custom', count: 2 },
+      },
+    });
+    expect(miscChanges).toEqual([
+      { key: 'bookingCodes', label: 'Danh sách mã đặt phòng', from: null, to: '—' },
+      { key: 'extra', label: 'extra', from: null, to: '{"note":"custom","count":2}' },
+    ]);
+  });
+
+  it('renders BOOKING_SERIES_*, BOOKING_REFUNDED, and USER_LOCKED/UNLOCKED events with Vietnamese labels and zero [object Object] (A01-06)', async () => {
+    const events: AuditEvent[] = [
+      {
+        id: 'evt-series-resched',
+        actorId: 'admin-1',
+        actorRole: 'ADMIN',
+        action: 'BOOKING_SERIES_RESCHEDULED',
+        entityType: 'BOOKING_SERIES',
+        entityId: 'series-1',
+        before: {
+          sessions: [
+            {
+              bookingCode: 'CS-20261110-S001',
+              roomId: 'room-1',
+              startTime: '2026-11-10T02:00:00.000Z',
+              endTime: '2026-11-10T04:00:00.000Z',
+              totalAmount: '200000.00',
+            },
+          ],
+        },
+        after: {
+          reason: 'Khách dời sang buổi chiều',
+          dayOffset: 1,
+          startTimeOfDay: '14:00',
+          endTimeOfDay: '16:00',
+          sessions: [
+            {
+              bookingCode: 'CS-20261110-S001',
+              roomId: 'room-1',
+              startTime: '2026-11-11T07:00:00.000Z',
+              endTime: '2026-11-11T09:00:00.000Z',
+              totalAmount: '200000.00',
+            },
+          ],
+        },
+        createdAt: '2026-11-09T03:00:00.000Z',
+      },
+      {
+        id: 'evt-series-create',
+        actorId: 'admin-1',
+        actorRole: 'ADMIN',
+        action: 'BOOKING_SERIES_CREATED_BY_ADMIN',
+        entityType: 'BOOKING_SERIES',
+        entityId: 'series-2',
+        before: null,
+        after: {
+          intervalWeeks: 1,
+          requestedOccurrences: 3,
+          createdCount: 2,
+          bookingCodes: ['CS-20261110-A111', 'CS-20261117-B222'],
+          conflictMode: 'SKIP_CONFLICTS',
+        },
+        createdAt: '2026-11-09T04:00:00.000Z',
+      },
+      {
+        id: 'evt-series-cancel',
+        actorId: 'admin-1',
+        actorRole: 'ADMIN',
+        action: 'BOOKING_SERIES_CANCELLED_BY_ADMIN',
+        entityType: 'BOOKING_SERIES',
+        entityId: 'series-2',
+        before: null,
+        after: {
+          reason: 'Bảo trì định kỳ',
+          cancelledBookingIds: ['b-1', 'b-2'],
+          cancelledBookingCodes: ['CS-20261110-A111', 'CS-20261117-B222'],
+        },
+        createdAt: '2026-11-09T05:00:00.000Z',
+      },
+      {
+        id: 'evt-refund',
+        actorId: 'admin-1',
+        actorRole: 'ADMIN',
+        action: 'BOOKING_REFUNDED',
+        entityType: 'BOOKING',
+        entityId: 'booking-2',
+        before: { paymentStatus: 'PAID', refundedAmount: '0.00' },
+        after: {
+          paymentStatus: 'REFUNDED',
+          refundedAmount: '200000.00',
+          refundAmount: '200000.00',
+          method: 'CASH',
+          reason: 'Hoàn tiền đầy đủ',
+        },
+        createdAt: '2026-11-09T06:00:00.000Z',
+      },
+      {
+        id: 'evt-user-unlock',
+        actorId: 'admin-1',
+        actorRole: 'ADMIN',
+        action: 'USER_UNLOCKED',
+        entityType: 'USER',
+        entityId: 'user-1',
+        before: { status: 'LOCKED', lockReason: 'Vi phạm nội quy' },
+        after: { status: 'ACTIVE', reason: 'Đã xác minh lại' },
+        createdAt: '2026-11-09T07:00:00.000Z',
+      },
+    ];
+    vi.mocked(adminAuditApi.list).mockResolvedValue(page(events));
+
+    render(<AdminAuditPage />);
+
+    const reschedRow = await screen.findByTestId('audit-row-evt-series-resched');
+    expect(screen.getByTestId('audit-list').textContent).not.toContain('[object Object]');
+    expect(reschedRow).toHaveTextContent('Danh sách buổi:');
+    expect(reschedRow).toHaveTextContent(
+      'CS-20261110-S001 (2026-11-10 09:00–11:00, phòng room-1, 200000.00)',
+    );
+    expect(reschedRow).toHaveTextContent(
+      'CS-20261110-S001 (2026-11-11 14:00–16:00, phòng room-1, 200000.00)',
+    );
+    expect(reschedRow).toHaveTextContent('Độ lệch ngày:— → 1');
+    expect(reschedRow).toHaveTextContent('Giờ bắt đầu mới:— → 14:00');
+    expect(reschedRow).toHaveTextContent('Giờ kết thúc mới:— → 16:00');
+
+    const createRow = screen.getByTestId('audit-row-evt-series-create');
+    expect(createRow).toHaveTextContent('Chu kỳ lặp (tuần):1');
+    expect(createRow).toHaveTextContent('Số buổi yêu cầu:3');
+    expect(createRow).toHaveTextContent('Số buổi đã tạo:2');
+    expect(createRow).toHaveTextContent(
+      'Danh sách mã đặt phòng:CS-20261110-A111, CS-20261117-B222',
+    );
+    expect(createRow).toHaveTextContent('Chế độ xử lý trùng lịch:SKIP_CONFLICTS');
+
+    const cancelRow = screen.getByTestId('audit-row-evt-series-cancel');
+    expect(cancelRow).toHaveTextContent('Danh sách ID đơn đã hủy:b-1, b-2');
+    expect(cancelRow).toHaveTextContent(
+      'Danh sách mã đơn đã hủy:CS-20261110-A111, CS-20261117-B222',
+    );
+
+    const refundRow = screen.getByTestId('audit-row-evt-refund');
+    expect(refundRow).toHaveTextContent('Tổng tiền đã hoàn:0.00 → 200000.00');
+    expect(refundRow).toHaveTextContent('Số tiền hoàn lần này:— → 200000.00');
+    expect(refundRow).toHaveTextContent('Phương thức hoàn tiền:— → CASH');
+
+    const unlockRow = screen.getByTestId('audit-row-evt-user-unlock');
+    expect(unlockRow).toHaveTextContent('Lý do khóa:Vi phạm nội quy → —');
+  });
 });

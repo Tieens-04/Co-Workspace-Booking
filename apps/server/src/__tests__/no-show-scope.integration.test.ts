@@ -154,4 +154,26 @@ describe('CWB-57 scoped lazy no-show evaluation (real MySQL)', () => {
     expect(await statusOf(checkedIn.id)).toBe(BookingStatus.CONFIRMED);
     expect(await statusOf(before.id)).toBe(BookingStatus.CONFIRMED);
   });
+
+  it('admin bookings list scopes lazy no-show evaluation by from/to/roomId and evaluates globally when unfiltered (A01-05)', async () => {
+    const inWindowRoomA = await missed(roomId, 80);
+    const outOfWindowRoomA = await missed(roomId, 85);
+    const inWindowRoomB = await missed(otherRoomId, 80);
+    const day = vnDateOf(inWindowRoomA.startTime);
+
+    await request(app)
+      .get('/api/v1/admin/bookings')
+      .query({ from: day, to: day, roomId })
+      .set(auth)
+      .expect(200);
+
+    expect(await statusOf(inWindowRoomA.id)).toBe(BookingStatus.NO_SHOW);
+    expect(await statusOf(outOfWindowRoomA.id)).toBe(BookingStatus.CONFIRMED);
+    expect(await statusOf(inWindowRoomB.id)).toBe(BookingStatus.CONFIRMED);
+
+    await request(app).get('/api/v1/admin/bookings').set(auth).expect(200);
+
+    expect(await statusOf(outOfWindowRoomA.id)).toBe(BookingStatus.NO_SHOW);
+    expect(await statusOf(inWindowRoomB.id)).toBe(BookingStatus.NO_SHOW);
+  });
 });

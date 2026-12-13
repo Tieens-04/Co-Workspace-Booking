@@ -133,18 +133,40 @@ describe('Admin Booking Management & Guest Booking Integration Tests (Real MySQL
   });
 
   afterAll(async () => {
+    const roomIds = [availableRoomId, maintenanceRoomId].filter(Boolean);
+    const actorIds = [testUserId, adminUserId].filter(Boolean);
+    const bookings =
+      roomIds.length > 0
+        ? await prisma.booking.findMany({
+            where: { roomId: { in: roomIds } },
+            select: { id: true },
+          })
+        : [];
+    const entityIds = [...actorIds, ...roomIds, ...bookings.map((b) => b.id)];
+    const auditOr = [
+      ...(actorIds.length > 0 ? [{ actorId: { in: actorIds } }] : []),
+      ...(entityIds.length > 0 ? [{ entityId: { in: entityIds } }] : []),
+    ];
+    if (auditOr.length > 0) {
+      await prisma.auditEvent.deleteMany({ where: { OR: auditOr } });
+    }
+
     // Delete in FK order: bookings -> rooms -> users
-    await prisma.booking.deleteMany({
-      where: { roomId: { in: [availableRoomId, maintenanceRoomId] } },
-    });
+    if (roomIds.length > 0) {
+      await prisma.booking.deleteMany({
+        where: { roomId: { in: roomIds } },
+      });
 
-    await prisma.room.deleteMany({
-      where: { id: { in: [availableRoomId, maintenanceRoomId] } },
-    });
+      await prisma.room.deleteMany({
+        where: { id: { in: roomIds } },
+      });
+    }
 
-    await prisma.user.deleteMany({
-      where: { id: { in: [testUserId, adminUserId] } },
-    });
+    if (actorIds.length > 0) {
+      await prisma.user.deleteMany({
+        where: { id: { in: actorIds } },
+      });
+    }
 
     await prisma.$disconnect();
   });
@@ -769,15 +791,17 @@ describe('Admin Booking Management & Guest Booking Integration Tests (Real MySQL
           expect(badRes.status).toBe(400);
         }
       } finally {
+        const bookingIds = [
+          paidCancelled.id,
+          partialRefundCancelled.id,
+          paidConfirmed.id,
+          fullyRefundedCancelled.id,
+        ];
+        await prisma.auditEvent.deleteMany({ where: { entityId: { in: bookingIds } } });
         await prisma.booking.deleteMany({
           where: {
             id: {
-              in: [
-                paidCancelled.id,
-                partialRefundCancelled.id,
-                paidConfirmed.id,
-                fullyRefundedCancelled.id,
-              ],
+              in: bookingIds,
             },
           },
         });

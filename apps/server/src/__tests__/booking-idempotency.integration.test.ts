@@ -194,6 +194,100 @@ describe('Booking creation idempotency (CWB-66, real MySQL)', () => {
     expect(otherAdmin.body.data.id).not.toBe(first.body.data.id);
   });
 
+  it('returns canonical DTOs on 201 and accurate DB state (no leaked paidAt, actual refundedAmount/refunds/cancel fields) on replay after refund (A01-04)', async () => {
+    const customerKey = randomUUID();
+    const customerBody = { roomId, ...nextSlot(), note: 'Kiểm tra DTO customer' };
+    const customerFirst = await post(tokens[0], customerBody, customerKey);
+
+    expect(customerFirst.status).toBe(201);
+    expect(customerFirst.body.data).toMatchObject({
+      isOngoing: false,
+      refundedAmount: '0.00',
+      cancellationReason: null,
+      cancelledAt: null,
+      cancelledBy: null,
+    });
+
+    const guestKey = randomUUID();
+    const guestBody = {
+      roomId: otherRoomId,
+      ...nextSlot(),
+      guestName: 'Khách Replay Hoàn Tiền',
+      guestPhone: '0912345678',
+    };
+    const guestFirst = await postGuest(adminToken, guestBody, guestKey);
+
+    expect(guestFirst.status).toBe(201);
+    expect('paidAt' in guestFirst.body.data).toBe(false);
+    expect(guestFirst.body.data).toMatchObject({
+      refundedAmount: '0.00',
+      refunds: [],
+      cancellationReason: null,
+      cancelledAt: null,
+      cancelledBy: null,
+      customer: {
+        kind: 'GUEST',
+        name: 'Khách Replay Hoàn Tiền',
+        phone: '0912345678',
+      },
+    });
+
+    for (const bookingId of [customerFirst.body.data.id, guestFirst.body.data.id]) {
+      const payRes = await request(app)
+        .patch(`/api/v1/admin/bookings/${bookingId}/payment`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ paymentMethod: 'CASH' });
+      expect(payRes.status).toBe(200);
+
+      const cancelRes = await request(app)
+        .patch(`/api/v1/admin/bookings/${bookingId}/cancel`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ reason: 'Hủy để kiểm tra replay' });
+      expect(cancelRes.status).toBe(200);
+
+      const refundRes = await request(app)
+        .post(`/api/v1/admin/bookings/${bookingId}/refund`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ amount: '200000.00', method: 'CASH', reason: 'Hoàn toàn bộ' });
+      expect(refundRes.status).toBe(200);
+    }
+    await drainBackgroundTasks(5000);
+
+    const customerReplay = await post(tokens[0], customerBody, customerKey);
+    expect(customerReplay.status).toBe(200);
+    expect(customerReplay.headers['idempotent-replayed']).toBe('true');
+    expect(customerReplay.body.data).toMatchObject({
+      id: customerFirst.body.data.id,
+      status: 'CANCELLED',
+      paymentStatus: 'REFUNDED',
+      refundedAmount: '200000.00',
+      cancellationReason: 'Hủy để kiểm tra replay',
+      cancelledBy: 'ADMIN',
+      isOngoing: false,
+    });
+    expect(customerReplay.body.data.cancelledAt).toEqual(expect.any(String));
+
+    const guestReplay = await postGuest(adminToken, guestBody, guestKey);
+    expect(guestReplay.status).toBe(200);
+    expect(guestReplay.headers['idempotent-replayed']).toBe('true');
+    expect('paidAt' in guestReplay.body.data).toBe(false);
+    expect(guestReplay.body.data).toMatchObject({
+      id: guestFirst.body.data.id,
+      status: 'CANCELLED',
+      paymentStatus: 'REFUNDED',
+      refundedAmount: '200000.00',
+      cancellationReason: 'Hủy để kiểm tra replay',
+      cancelledBy: 'ADMIN',
+    });
+    expect(guestReplay.body.data.cancelledAt).toEqual(expect.any(String));
+    expect(guestReplay.body.data.refunds).toHaveLength(1);
+    expect(guestReplay.body.data.refunds[0]).toMatchObject({
+      amount: '200000.00',
+      method: 'CASH',
+      reason: 'Hoàn toàn bộ',
+    });
+  });
+
   it('replays a customer booking when retried with the same key after crossing the 30-minute lead-time boundary', async () => {
     const key = randomUUID();
     const slot = nextSlot();
@@ -235,7 +329,7 @@ describe('Booking creation idempotency (CWB-66, real MySQL)', () => {
     expect(reusedDifferentPayload.body.code).toBe('IDEMPOTENCY_KEY_REUSED');
     expect(retryAfterStart.status).toBe(200);
     expect(retryAfterStart.headers['idempotent-replayed']).toBe('true');
-    expect(retryAfterStart.body.data).toEqual(first.body.data);
+    expect(retryAfterStart.body.data).toEqual({ ...first.body.data, isOngoing: true });
     expect(await countIn(roomId)).toBe(before + 1);
     expect(await prisma.emailOutbox.count({ where: { bookingId: first.body.data.id } })).toBe(1);
   });
