@@ -194,18 +194,27 @@ describe('Customer & Admin End-to-End Happy Path Regression Suite (CWB-34)', () 
     // Wire up bookingRepository
     vi.spyOn(bookingRepository, 'evaluateNoShowBookings').mockResolvedValue(0);
 
-    vi.spyOn(bookingRepository, 'createBooking').mockImplementation(async (data) => {
+    const storeCreatedBooking = (data: {
+      userId?: string | null;
+      guestName?: string;
+      guestPhone?: string;
+      roomId: string;
+      bookingCode: string;
+      startDate: Date;
+      endDate: Date;
+      durationMinutes: number;
+      note?: string | null;
+    }) => {
       const user = data.userId
         ? Array.from(mockUsers.values()).find((u) => u.id === data.userId)
         : null;
       const bookingId = randomUUID();
-      const code = data.bookingCode;
       const hours = data.durationMinutes / 60;
       const totalAmount = (hours * 200000).toFixed(2);
 
       const record: any = {
         id: bookingId,
-        bookingCode: code,
+        bookingCode: data.bookingCode,
         userId: data.userId ?? null,
         guestName: data.guestName ?? null,
         guestPhone: data.guestPhone ?? null,
@@ -232,8 +241,16 @@ describe('Customer & Admin End-to-End Happy Path Regression Suite (CWB-34)', () 
       };
 
       mockBookings.set(bookingId, record);
-      return toCustomerDto(record);
-    });
+      return record;
+    };
+
+    vi.spyOn(bookingRepository, 'createBooking').mockImplementation(async (data) =>
+      toCustomerDto(storeCreatedBooking(data)),
+    );
+
+    vi.spyOn(bookingRepository, 'createAdminGuestBooking').mockImplementation(async (data) =>
+      toAdminDto(storeCreatedBooking(data)),
+    );
 
     vi.spyOn(bookingRepository, 'findManyAndCountForUser').mockImplementation(async (userId) => {
       const list = Array.from(mockBookings.values()).filter(

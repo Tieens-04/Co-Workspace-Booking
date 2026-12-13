@@ -4,8 +4,10 @@ import { Role, BookingStatus, PaymentStatus, PaymentMethod } from '@prisma/clien
 import app from '../app.js';
 import { generateToken } from '../utils/jwt.util.js';
 import { bookingRepository } from '../repositories/booking.repository.js';
+import { emailOutboxService } from '../services/email-outbox.service.js';
 import { AdminBookingResponseDto } from '../types/admin-booking.type.js';
 import { AppError } from '../utils/error.util.js';
+import { getDayBounds } from '../utils/room-availability.util.js';
 
 // Prevent real DB access during unit tests
 vi.mock('../utils/prisma.util.js', () => ({ default: {}, prisma: {} }));
@@ -210,6 +212,7 @@ describe('Admin Booking Management API Unit Tests', () => {
         expect.objectContaining({
           bookingCode: 'CS-20261003-ABCD',
         }),
+        expect.any(Date),
       );
     });
 
@@ -234,6 +237,7 @@ describe('Admin Booking Management API Unit Tests', () => {
           to: '2026-04-02',
           needsRefund: true,
         }),
+        expect.any(Date),
       );
     });
 
@@ -249,9 +253,21 @@ describe('Admin Booking Management API Unit Tests', () => {
         expect(res.status).toBe(200);
       }
 
-      expect(spy).toHaveBeenNthCalledWith(1, expect.objectContaining({ bookingCode: undefined }));
-      expect(spy).toHaveBeenNthCalledWith(2, expect.objectContaining({ bookingCode: undefined }));
-      expect(spy).toHaveBeenNthCalledWith(3, expect.objectContaining({ needsRefund: false }));
+      expect(spy).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ bookingCode: undefined }),
+        expect.any(Date),
+      );
+      expect(spy).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ bookingCode: undefined }),
+        expect.any(Date),
+      );
+      expect(spy).toHaveBeenNthCalledWith(
+        3,
+        expect.objectContaining({ needsRefund: false }),
+        expect.any(Date),
+      );
     });
   });
 
@@ -268,20 +284,7 @@ describe('Admin Booking Management API Unit Tests', () => {
         },
       });
 
-      vi.spyOn(bookingRepository, 'createBooking').mockResolvedValue({
-        id: fixture.id,
-        bookingCode: fixture.bookingCode,
-        room: fixture.room,
-        startTime: fixture.startTime,
-        endTime: fixture.endTime,
-        totalAmount: fixture.totalAmount,
-        note: fixture.note,
-        status: fixture.status,
-        paymentStatus: fixture.paymentStatus,
-        paymentMethod: fixture.paymentMethod,
-        checkedInAt: fixture.checkedInAt,
-        attendanceTrackingEnabled: fixture.attendanceTrackingEnabled,
-      });
+      vi.spyOn(bookingRepository, 'createAdminGuestBooking').mockResolvedValue(fixture);
 
       const res = await request(app)
         .post('/api/v1/admin/bookings/guest')
@@ -303,6 +306,77 @@ describe('Admin Booking Management API Unit Tests', () => {
         phone: '0987654321',
       });
       expect(res.body.data.bookingCode).toBe(fixture.bookingCode);
+    });
+
+    it('returns full AdminBookingResponseDto without leaking paidAt and never kicks email outbox (A01-04)', async () => {
+      const slot = getFutureSlot(3, 2);
+      const kickSpy = vi.spyOn(emailOutboxService, 'kick');
+      const cancelledAt = new Date('2026-10-03T02:00:00.000Z');
+      const refundCreatedAt = new Date('2026-10-03T02:30:00.000Z');
+      const guestDto = mockAdminBookingFixture({
+        id: 'guest-booking-dto-id',
+        bookingCode: 'CS-20261003-GST1',
+        startTime: slot.startDate,
+        endTime: slot.endDate,
+        totalAmount: '200000.00',
+        note: null,
+        status: BookingStatus.CANCELLED,
+        paymentStatus: PaymentStatus.REFUNDED,
+        paymentMethod: PaymentMethod.CASH,
+        cancellationReason: 'Khách đổi lịch',
+        cancelledAt,
+        cancelledBy: Role.ADMIN,
+        refundedAmount: '200000.00',
+        refunds: [
+          {
+            id: 'refund-1',
+            amount: '200000.00',
+            method: PaymentMethod.CASH,
+            reason: 'Hoàn đủ',
+            actorId: 'admin-uuid-1',
+            createdAt: refundCreatedAt,
+          },
+        ],
+        customer: {
+          kind: 'GUEST',
+          name: 'Trần Thị Khách',
+          phone: '0987654321',
+        },
+      });
+      const createGuestSpy = vi
+        .spyOn(bookingRepository, 'createAdminGuestBooking')
+        .mockResolvedValue(guestDto);
+
+      const res = await request(app)
+        .post('/api/v1/admin/bookings/guest')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          roomId: validRoomId,
+          startTime: slot.startTime,
+          endTime: slot.endTime,
+          guestName: 'Trần Thị Khách',
+          guestPhone: '0987654321',
+        });
+
+      expect(res.status).toBe(201);
+      expect(createGuestSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: null,
+          guestName: 'Trần Thị Khách',
+          guestPhone: '0987654321',
+          roomId: validRoomId,
+          startDate: slot.startDate,
+          endDate: slot.endDate,
+          durationMinutes: 120,
+          auditActor: { id: 'admin-uuid-1', role: Role.ADMIN },
+        }),
+      );
+      expect(res.body.data).not.toHaveProperty('paidAt');
+      expect(res.body.data.refundedAmount).toBe('200000.00');
+      expect(res.body.data.cancellationReason).toBe('Khách đổi lịch');
+      expect(res.body.data.cancelledBy).toBe(Role.ADMIN);
+      expect(res.body.data.refunds).toHaveLength(1);
+      expect(kickSpy).not.toHaveBeenCalled();
     });
 
     it('rejects missing or empty guestName / guestPhone with 400', async () => {
@@ -363,20 +437,9 @@ describe('Admin Booking Management API Unit Tests', () => {
         },
       });
 
-      const spy = vi.spyOn(bookingRepository, 'createBooking').mockResolvedValueOnce({
-        id: fixture.id,
-        bookingCode: fixture.bookingCode,
-        room: fixture.room,
-        startTime: fixture.startTime,
-        endTime: fixture.endTime,
-        totalAmount: fixture.totalAmount,
-        note: fixture.note,
-        status: fixture.status,
-        paymentStatus: fixture.paymentStatus,
-        paymentMethod: fixture.paymentMethod,
-        checkedInAt: fixture.checkedInAt,
-        attendanceTrackingEnabled: fixture.attendanceTrackingEnabled,
-      });
+      const spy = vi
+        .spyOn(bookingRepository, 'createAdminGuestBooking')
+        .mockResolvedValueOnce(fixture);
 
       const res = await request(app)
         .post('/api/v1/admin/bookings/guest')
@@ -440,7 +503,7 @@ describe('Admin Booking Management API Unit Tests', () => {
 
     it('propagates 409 ROOM_NOT_AVAILABLE when room is in maintenance', async () => {
       const slot = getFutureSlot(3, 2);
-      vi.spyOn(bookingRepository, 'createBooking').mockRejectedValue(
+      vi.spyOn(bookingRepository, 'createAdminGuestBooking').mockRejectedValue(
         new AppError('ROOM_NOT_AVAILABLE', 'Phòng đang trong trạng thái bảo trì', 409),
       );
 
@@ -461,7 +524,7 @@ describe('Admin Booking Management API Unit Tests', () => {
 
     it('propagates 409 BOOKING_CONFLICT when overlapping booking exists', async () => {
       const slot = getFutureSlot(3, 2);
-      vi.spyOn(bookingRepository, 'createBooking').mockRejectedValue(
+      vi.spyOn(bookingRepository, 'createAdminGuestBooking').mockRejectedValue(
         new AppError('BOOKING_CONFLICT', 'Khung giờ này đã có người đặt', 409),
       );
 
@@ -998,6 +1061,67 @@ describe('Admin Booking Management API Unit Tests', () => {
 
       expect(res.status).toBe(200);
       expect(evalSpy).toHaveBeenCalled();
+    });
+
+    it('passes the identical request clock Date instance to evaluateNoShowBookings and findManyAndCountForAdmin (A01-05)', async () => {
+      const evalSpy = vi.spyOn(bookingRepository, 'evaluateNoShowBookings').mockResolvedValue(0);
+      const findSpy = vi
+        .spyOn(bookingRepository, 'findManyAndCountForAdmin')
+        .mockResolvedValue([0, []]);
+
+      const res = await request(app)
+        .get('/api/v1/admin/bookings')
+        .set('Authorization', `Bearer ${adminToken}`);
+
+      expect(res.status).toBe(200);
+      expect(evalSpy).toHaveBeenCalledTimes(1);
+      expect(findSpy).toHaveBeenCalledTimes(1);
+      const evalClock = evalSpy.mock.calls[0][0];
+      const findClock = findSpy.mock.calls[0][1];
+      expect(evalClock).toBeInstanceOf(Date);
+      expect(findClock).toBe(evalClock);
+      expect(evalSpy).toHaveBeenCalledWith(evalClock, undefined, undefined, undefined);
+    });
+
+    it('forwards filter-matched NoShowScope for date, from+to, roomId, and combined filters (A01-05)', async () => {
+      const evalSpy = vi.spyOn(bookingRepository, 'evaluateNoShowBookings').mockResolvedValue(0);
+      vi.spyOn(bookingRepository, 'findManyAndCountForAdmin').mockResolvedValue([0, []]);
+
+      await request(app)
+        .get('/api/v1/admin/bookings?date=2026-05-10')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+      expect(evalSpy).toHaveBeenLastCalledWith(expect.any(Date), undefined, undefined, {
+        from: getDayBounds('2026-05-10').dayStart,
+        to: getDayBounds('2026-05-10').dayEnd,
+      });
+
+      await request(app)
+        .get('/api/v1/admin/bookings?from=2026-05-01&to=2026-05-07')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+      expect(evalSpy).toHaveBeenLastCalledWith(expect.any(Date), undefined, undefined, {
+        from: getDayBounds('2026-05-01').dayStart,
+        to: getDayBounds('2026-05-07').dayEnd,
+      });
+
+      await request(app)
+        .get(`/api/v1/admin/bookings?roomId=${validRoomId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+      expect(evalSpy).toHaveBeenLastCalledWith(expect.any(Date), undefined, undefined, {
+        roomId: validRoomId,
+      });
+
+      await request(app)
+        .get(`/api/v1/admin/bookings?from=2026-05-01&to=2026-05-07&roomId=${validRoomId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+      expect(evalSpy).toHaveBeenLastCalledWith(expect.any(Date), undefined, undefined, {
+        from: getDayBounds('2026-05-01').dayStart,
+        to: getDayBounds('2026-05-07').dayEnd,
+        roomId: validRoomId,
+      });
     });
   });
 

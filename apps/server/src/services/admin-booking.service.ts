@@ -3,6 +3,7 @@ import type { AuditActor } from '../repositories/audit.repository.js';
 import {
   AdminBookingRepositoryContract,
   bookingRepository,
+  NoShowScope,
 } from '../repositories/booking.repository.js';
 import {
   BookingSeriesRepository,
@@ -38,10 +39,27 @@ import { runBookingCodeRetries } from '../utils/booking-code-retry.util.js';
 import { ENV } from '../config/env.config.js';
 import { AppError } from '../utils/error.util.js';
 import { buildSeriesCalendarIcsResult } from '../utils/ics.util.js';
+import { getDayBounds } from '../utils/room-availability.util.js';
+
+function buildAdminListNoShowScope(filter: FindAdminBookingsFilter): NoShowScope | undefined {
+  const scope: NoShowScope = {};
+  if (filter.date) {
+    const { dayStart, dayEnd } = getDayBounds(filter.date);
+    scope.from = dayStart;
+    scope.to = dayEnd;
+  } else if (filter.from && filter.to) {
+    scope.from = getDayBounds(filter.from).dayStart;
+    scope.to = getDayBounds(filter.to).dayEnd;
+  }
+  if (filter.roomId) {
+    scope.roomId = filter.roomId;
+  }
+  return Object.keys(scope).length > 0 ? scope : undefined;
+}
 
 export class AdminBookingService {
   constructor(
-    private readonly bookingService: BookingService = defaultBookingService,
+    _bookingService: BookingService = defaultBookingService,
     private readonly adminBookingRepo: AdminBookingRepositoryContract = bookingRepository,
     private readonly emailOutbox: Pick<EmailOutboxService, 'kick'> = emailOutboxService,
     private readonly seriesRepo: BookingSeriesRepository = bookingSeriesRepository,
@@ -52,11 +70,12 @@ export class AdminBookingService {
     now?: Date,
   ): Promise<AdminBookingListResponseData> {
     const effectiveNow = now ?? new Date();
-    await this.adminBookingRepo.evaluateNoShowBookings(effectiveNow);
-    const [total, items] =
-      now !== undefined
-        ? await this.adminBookingRepo.findManyAndCountForAdmin(filter, now)
-        : await this.adminBookingRepo.findManyAndCountForAdmin(filter);
+    const scope = buildAdminListNoShowScope(filter);
+    await this.adminBookingRepo.evaluateNoShowBookings(effectiveNow, undefined, undefined, scope);
+    const [total, items] = await this.adminBookingRepo.findManyAndCountForAdmin(
+      filter,
+      effectiveNow,
+    );
     const totalPages = total === 0 ? 0 : Math.ceil(total / filter.limit);
 
     return {
@@ -110,16 +129,32 @@ export class AdminBookingService {
     retry?: { adminId: string; idempotencyKey: string },
     actor?: AuditActor,
   ): Promise<AdminBookingResponseDto & { idempotentReplay?: boolean }> {
-    const booking = await this.bookingService.createGuestBooking(input, now, retry, actor);
-    return {
-      ...booking,
-      refundedAmount: booking.refundedAmount ?? '0.00',
-      customer: {
-        kind: 'GUEST',
-        name: input.guestName,
-        phone: input.guestPhone,
-      },
-    };
+    const idempotency = retry
+      ? {
+          scope: `admin:${retry.adminId}`,
+          key: retry.idempotencyKey,
+          hash: hashBookingIntent(input),
+        }
+      : undefined;
+    return runBookingCodeRetries(
+      input,
+      now,
+      idempotency,
+      (candidateCode, startDate, endDate, durationMinutes) =>
+        this.adminBookingRepo.createAdminGuestBooking({
+          userId: null,
+          guestName: input.guestName,
+          guestPhone: input.guestPhone,
+          roomId: input.roomId,
+          bookingCode: candidateCode,
+          startDate,
+          endDate,
+          durationMinutes,
+          note: input.note,
+          idempotency,
+          ...(actor ? { auditActor: actor } : {}),
+        }),
+    );
   }
 
   async recordRefund(

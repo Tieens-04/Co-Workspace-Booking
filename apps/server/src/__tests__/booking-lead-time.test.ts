@@ -54,6 +54,18 @@ describe('Booking lead time at the persistence boundary', () => {
       status: 'CONFIRMED',
       paymentStatus: 'UNPAID',
       paymentMethod: null,
+      paidAt: null,
+      cancellationReason: null,
+      cancelledAt: null,
+      cancelledBy: null,
+      refundedAmount: new Prisma.Decimal('0.00'),
+      refunds: [],
+      seriesId: null,
+      seriesIndex: null,
+      series: null,
+      guestName: 'Guest',
+      guestPhone: '0901234567',
+      user: null,
     });
   });
 
