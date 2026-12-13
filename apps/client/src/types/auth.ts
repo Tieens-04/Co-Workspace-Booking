@@ -95,7 +95,3 @@ export interface DeletionBlockingBooking {
   startTime: string;
   endTime: string;
 }
-
-export interface VerifyEmailRequest {
-  token: string;
-}
