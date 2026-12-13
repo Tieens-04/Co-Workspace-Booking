@@ -1,6 +1,4 @@
-import type { AuditActor } from '../repositories/audit.repository.js';
 import {
-  BookingIdentity,
   BookingRepositoryContract,
   bookingRepository,
   CreatedBookingResult,
@@ -10,11 +8,7 @@ import {
   bookingSeriesRepository,
 } from '../repositories/booking-series.repository.js';
 import { countBookingSeriesReschedules } from '../repositories/audit.repository.js';
-import {
-  BookingIdempotency,
-  hashBookingIntent,
-  hashBookingSeriesIntent,
-} from '../utils/idempotency.util.js';
+import { hashBookingIntent, hashBookingSeriesIntent } from '../utils/idempotency.util.js';
 import {
   CreateBookingInput,
   CreateBookingSeriesInput,
@@ -22,7 +16,6 @@ import {
   RescheduleBookingBodyInput,
   RescheduleBookingSeriesBodyInput,
 } from '../validators/booking.validator.js';
-import { CreateGuestBookingInput } from '../validators/admin-booking.validator.js';
 import {
   BookingResponseDto,
   BookingSeriesDetailDto,
@@ -61,55 +54,13 @@ export class BookingService {
     const idempotency = idempotencyKey
       ? { scope: `user:${userId}`, key: idempotencyKey, hash: hashBookingIntent(input) }
       : undefined;
-    const booking = await this.createBookingInternal({ userId }, input, now, idempotency);
-    return { ...booking, paymentInstructions: paymentInstructionsFor(booking, ENV.PAYMENT) };
-  }
-
-  async createGuestBooking(
-    input: CreateGuestBookingInput,
-    now = new Date(),
-    retry?: { adminId: string; idempotencyKey: string },
-    auditActor?: AuditActor,
-  ): Promise<CreatedBookingResult> {
-    const idempotency = retry
-      ? {
-          scope: `admin:${retry.adminId}`,
-          key: retry.idempotencyKey,
-          hash: hashBookingIntent(input),
-        }
-      : undefined;
-    return this.createBookingInternal(
-      {
-        userId: null,
-        guestName: input.guestName,
-        guestPhone: input.guestPhone,
-      },
-      input,
-      now,
-      idempotency,
-      auditActor,
-    );
-  }
-
-  private async createBookingInternal(
-    identity: BookingIdentity,
-    input: {
-      roomId: string;
-      startTime: string;
-      endTime: string;
-      note?: string | null;
-    },
-    now = new Date(),
-    idempotency?: BookingIdempotency,
-    auditActor?: AuditActor,
-  ): Promise<CreatedBookingResult> {
     const booking = await runBookingCodeRetries(
       input,
       now,
       idempotency,
       (candidateCode, startDate, endDate, durationMinutes) =>
         this.bookingRepo.createBooking({
-          ...identity,
+          userId,
           roomId: input.roomId,
           bookingCode: candidateCode,
           startDate,
@@ -117,12 +68,11 @@ export class BookingService {
           durationMinutes,
           note: input.note,
           idempotency,
-          ...(auditActor ? { auditActor } : {}),
         }),
     );
     // The email was queued in the booking transaction; a replay queued nothing new.
-    if (identity.userId && !booking.idempotentReplay) this.emailOutbox.kick();
-    return booking;
+    if (!booking.idempotentReplay) this.emailOutbox.kick();
+    return { ...booking, paymentInstructions: paymentInstructionsFor(booking, ENV.PAYMENT) };
   }
 
   async getBookings(
