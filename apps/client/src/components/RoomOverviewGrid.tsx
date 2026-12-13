@@ -47,8 +47,8 @@ export const RoomOverviewGrid: React.FC<RoomOverviewGridProps> = ({ rooms, date 
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="grid gap-1">
           <p className="eyebrow text-[0.6875rem]">Lịch phòng</p>
-          <h2 id="room-overview-title" className="text-h3">
-            Lịch Time-Grid Các Phòng (Ngày <span className="tabular-nums">{date}</span>)
+          <h2 id="room-overview-title" className="text-h3 font-normal">
+            Lịch Time-Grid Các Phòng (Ngày <span className="font-mono tabular-nums">{date}</span>)
           </h2>
         </div>
 
@@ -89,7 +89,7 @@ export const RoomOverviewGrid: React.FC<RoomOverviewGridProps> = ({ rooms, date 
 
       {/* Grid Table Container */}
       <div
-        className="overflow-x-auto overscroll-x-contain rounded-xl border bg-card"
+        className="bento-card overflow-x-auto overscroll-x-contain"
         data-testid="room-overview-grid-container"
       >
         <table className="w-full min-w-[950px] border-collapse text-[0.8125rem]">
@@ -97,7 +97,7 @@ export const RoomOverviewGrid: React.FC<RoomOverviewGridProps> = ({ rooms, date 
             <tr className="border-b">
               <th
                 scope="col"
-                className="sticky left-0 z-20 w-[150px] min-w-[150px] border-r bg-card px-3 py-3 text-left text-[0.6875rem] font-semibold tracking-[0.1em] text-muted-foreground uppercase sm:w-[220px] sm:min-w-[220px] sm:px-4"
+                className="sticky left-0 z-20 w-[150px] min-w-[150px] border-r bg-card px-3 py-3 text-left font-mono text-[0.6875rem] font-medium tracking-[0.1em] text-muted-foreground uppercase sm:w-[220px] sm:min-w-[220px] sm:px-4"
               >
                 Phòng làm việc
               </th>
@@ -106,7 +106,7 @@ export const RoomOverviewGrid: React.FC<RoomOverviewGridProps> = ({ rooms, date 
                   key={slot.startTime}
                   scope="col"
                   className={cn(
-                    'min-w-8 px-1 py-2 text-center text-[0.6875rem] font-medium text-muted-foreground tabular-nums',
+                    'min-w-8 px-1 py-2 text-center font-mono text-[0.6875rem] font-normal text-muted-foreground tabular-nums',
                     idx % 2 === 0 && 'border-l',
                   )}
                 >
@@ -130,8 +130,8 @@ export const RoomOverviewGrid: React.FC<RoomOverviewGridProps> = ({ rooms, date 
                     scope="row"
                     className="sticky left-0 z-10 border-r bg-card px-3 py-3 text-left font-normal sm:px-4"
                   >
-                    <div className="font-semibold text-foreground">{room.name}</div>
-                    <div className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                    <div className="font-medium text-foreground">{room.name}</div>
+                    <div className="mt-0.5 font-mono text-xs text-muted-foreground tabular-nums">
                       {room.capacity} người • {formatCurrency(room.pricePerHour)}/h
                     </div>
                     {isMaintenance && (

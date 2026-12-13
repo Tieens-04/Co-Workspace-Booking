@@ -21,16 +21,25 @@ const OPTIONS: { value: Theme; label: string; icon: typeof Sun }[] = [
 export function ThemeToggle({ align = 'end' }: { align?: 'start' | 'end' }) {
   const { theme, resolvedTheme, setTheme } = useTheme();
   const TriggerIcon = resolvedTheme === 'dark' ? Moon : Sun;
+  const compactLabel = resolvedTheme === 'dark' ? 'TỐI' : 'SÁNG';
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="Chọn giao diện">
-          <TriggerIcon aria-hidden="true" />
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label="Chọn giao diện"
+          className="h-9 gap-1.5 px-3 font-mono text-[0.65625rem] font-medium tracking-[0.03em]"
+        >
+          <TriggerIcon aria-hidden="true" className="size-3.5" />
+          <span aria-hidden="true" className="hidden sm:inline">
+            {compactLabel}
+          </span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align={align} className="w-48">
-        <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
+        <DropdownMenuLabel className="font-mono text-[0.6875rem] font-normal tracking-[0.04em] text-muted-foreground uppercase">
           Giao diện
         </DropdownMenuLabel>
         <DropdownMenuSeparator />

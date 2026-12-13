@@ -60,10 +60,10 @@ export const VerifyEmailPage: React.FC = () => {
       <div className="w-full max-w-md grid gap-6">
         <div className="grid gap-2 text-center">
           <p className="eyebrow">Xác thực tài khoản</p>
-          <h1 className="text-h1 font-bold tracking-[-0.035em]">Xác thực Email</h1>
+          <h1 className="text-h1 font-normal tracking-[-0.025em]">Xác thực Email</h1>
         </div>
 
-        <Card className="p-6 sm:p-8 shadow-soft">
+        <Card className="glass-panel rounded-[24px] p-6 sm:p-8">
           {isVerified ? (
             <div className="grid gap-5 text-center" data-testid="verify-email-success">
               <div className="mx-auto flex size-12 items-center justify-center rounded-full border border-status-success-border bg-status-success-bg text-status-success">
@@ -77,7 +77,7 @@ export const VerifyEmailPage: React.FC = () => {
                 </p>
               </div>
               <div className="grid gap-2 pt-2">
-                <Button asChild size="lg" className="w-full">
+                <Button asChild variant="glass" size="lg" className="w-full">
                   <Link to="/rooms">Khám phá phòng làm việc</Link>
                 </Button>
                 {isAuthenticated ? (
@@ -135,6 +135,7 @@ export const VerifyEmailPage: React.FC = () => {
 
               <Button
                 type="button"
+                variant="glass"
                 size="lg"
                 onClick={handleConfirmVerification}
                 disabled={isSubmitting}

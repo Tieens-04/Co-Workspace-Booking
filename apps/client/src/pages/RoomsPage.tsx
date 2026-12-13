@@ -580,8 +580,8 @@ export const RoomsPage: React.FC = () => {
   return (
     <div className="container-page pt-10 pb-16 md:pt-14 md:pb-24">
       <Stagger
-        stagger={0.08}
-        className="grid gap-8 border-b pb-8 md:grid-cols-[minmax(0,1fr)_auto] md:items-end md:pb-10"
+        stagger={0.045}
+        className="grid gap-8 border-b border-border pb-8 md:grid-cols-[minmax(0,1fr)_auto] md:items-end md:pb-10"
       >
         <div className="grid gap-5">
           <StaggerItem>
@@ -589,10 +589,11 @@ export const RoomsPage: React.FC = () => {
           </StaggerItem>
           <SplitReveal
             as="h1"
-            by="chars"
+            by="words"
             trigger="mount"
-            delay={0.1}
-            className="max-w-[14ch] text-display-xl font-bold"
+            delay={0.08}
+            duration={0.48}
+            className="max-w-[16ch] text-display-xl font-normal"
           >
             Tìm phòng làm việc phù hợp
           </SplitReveal>
@@ -605,7 +606,7 @@ export const RoomsPage: React.FC = () => {
         </div>
         {!isInitialLoading && !roomsError && pagination.total > 0 && (
           <p className="flex items-baseline gap-2 text-sm text-muted-foreground tabular-nums md:grid md:justify-items-end md:gap-0 md:text-right">
-            <strong className="text-display-lg font-bold text-foreground">
+            <strong className="font-mono text-display-lg font-normal text-foreground">
               <SwapValue value={pagination.total}>{pagination.total}</SwapValue>
             </strong>
             phòng phù hợp
@@ -617,7 +618,7 @@ export const RoomsPage: React.FC = () => {
         {!isMobile && (
           <aside
             data-lenis-prevent
-            className="rounded-xl border bg-card p-6 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto"
+            className="bento-card p-6 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto"
             aria-label="Bộ lọc tìm kiếm phòng"
           >
             {filters}
@@ -646,7 +647,7 @@ export const RoomsPage: React.FC = () => {
               value={qInput}
               maxLength={100}
               onChange={(e) => setQInput(e.target.value)}
-              className="h-10 pl-10 pr-11 text-sm"
+              className="h-11 rounded-full bg-surface-elevated pr-11 pl-10 text-sm"
             />
             {qInput && (
               <button
@@ -684,7 +685,7 @@ export const RoomsPage: React.FC = () => {
                       <div className="px-5 py-5">{filters}</div>
                       <SheetFooter className="border-t px-5 py-4">
                         <SheetClose asChild>
-                          <Button type="button" className="w-full">
+                          <Button type="button" variant="glass" className="w-full">
                             Xem kết quả
                           </Button>
                         </SheetClose>
@@ -775,9 +776,9 @@ export const RoomsPage: React.FC = () => {
               <Reveal
                 as="ul"
                 key={pagination.page}
-                y={32}
-                duration={0.8}
-                stagger={0.08}
+                y={14}
+                duration={0.44}
+                stagger={0.045}
                 aria-label="Kết quả tìm kiếm"
                 className={cn(
                   'grid gap-5 transition-opacity duration-150 sm:grid-cols-2 xl:grid-cols-3',

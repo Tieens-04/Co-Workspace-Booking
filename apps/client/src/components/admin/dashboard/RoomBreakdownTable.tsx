@@ -48,12 +48,12 @@ export const RoomBreakdownTable: React.FC<RoomBreakdownTableProps> = ({ rooms })
 
   return (
     <article
-      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-card p-4"
+      className="bento-card grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 p-5"
       data-testid="room-breakdown-card"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-semibold">Phân tích theo phòng</h3>
+          <h3 className="text-sm font-normal">Phân tích theo phòng</h3>
           <p className="text-xs text-muted-foreground">
             Bao gồm phòng khả dụng, bảo trì và phòng đã lưu trữ có phát sinh trong kỳ.
           </p>
@@ -94,7 +94,7 @@ export const RoomBreakdownTable: React.FC<RoomBreakdownTableProps> = ({ rooms })
               className="w-full border-collapse text-left text-sm"
               data-testid="room-breakdown-table"
             >
-              <thead className="border-b text-xs uppercase text-muted-foreground">
+              <thead className="border-b font-mono text-[0.6875rem] text-muted-foreground uppercase">
                 <tr>
                   <th scope="col" className="py-2.5 pr-4 font-medium">
                     Phòng
@@ -116,12 +116,16 @@ export const RoomBreakdownTable: React.FC<RoomBreakdownTableProps> = ({ rooms })
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y tabular-nums">
+              <tbody className="divide-y font-mono tabular-nums">
                 {sortedRooms.map((room) => {
                   const statusMeta = STATUS_META[room.status];
                   return (
-                    <tr key={room.roomId} data-testid={`room-breakdown-row-${room.roomId}`}>
-                      <th scope="row" className="py-2.5 pr-4 font-medium">
+                    <tr
+                      key={room.roomId}
+                      data-testid={`room-breakdown-row-${room.roomId}`}
+                      className="list-virtual-row"
+                    >
+                      <th scope="row" className="py-2.5 pr-4 font-sans font-medium">
                         {room.roomName}
                       </th>
                       <td className="px-3 py-2.5">
@@ -157,7 +161,7 @@ export const RoomBreakdownTable: React.FC<RoomBreakdownTableProps> = ({ rooms })
               return (
                 <li
                   key={`mobile-${room.roomId}`}
-                  className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 rounded-lg border p-3 text-sm tabular-nums"
+                  className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 rounded-[16px] border border-border bg-surface-elevated p-3.5 text-sm tabular-nums"
                 >
                   <div className="flex min-w-0 items-center justify-between gap-2">
                     <span className="min-w-0 break-words font-semibold">{room.roomName}</span>

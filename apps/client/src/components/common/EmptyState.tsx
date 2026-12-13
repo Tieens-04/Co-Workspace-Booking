@@ -25,7 +25,7 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        'grid animate-rise justify-items-start gap-3 rounded-xl border border-dashed border-input p-8',
+        'grid animate-rise justify-items-start gap-3 rounded-[24px] border border-dashed border-input bg-card/70 p-8',
         className,
       )}
       {...props}
@@ -66,7 +66,7 @@ export function ErrorState({
     <div
       role="alert"
       className={cn(
-        'grid animate-rise grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-3 rounded-xl border border-status-cancelled-border bg-status-cancelled-bg p-5 text-status-cancelled',
+        'grid animate-rise grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-3 rounded-[24px] border border-status-cancelled-border bg-status-cancelled-bg p-5 text-status-cancelled',
         className,
       )}
       {...props}

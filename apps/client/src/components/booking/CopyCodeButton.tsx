@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 interface CopyCodeButtonProps {
   code: string;
   className?: string;
+  tone?: 'default' | 'terminal';
 }
 
 /** Outline button that copies a booking code and briefly confirms it. */
-export function CopyCodeButton({ code, className }: CopyCodeButtonProps) {
+export function CopyCodeButton({ code, className, tone = 'default' }: CopyCodeButtonProps) {
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -34,12 +36,19 @@ export function CopyCodeButton({ code, className }: CopyCodeButtonProps) {
       type="button"
       variant="outline"
       size="sm"
-      className={className}
+      className={cn(
+        tone === 'terminal' &&
+          'border-white/25 bg-white/10 text-white hover:border-white/50 hover:bg-white/20',
+        className,
+      )}
       onClick={handleCopy}
       aria-label="Sao chép mã đặt phòng"
     >
       {copied ? (
-        <Check aria-hidden="true" className="text-status-success" />
+        <Check
+          aria-hidden="true"
+          className={tone === 'terminal' ? 'text-glass-bloom' : 'text-status-success'}
+        />
       ) : (
         <Copy aria-hidden="true" />
       )}

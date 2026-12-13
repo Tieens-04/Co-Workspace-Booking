@@ -102,15 +102,15 @@ export const TrendCharts: React.FC<TrendChartsProps> = ({ dailySeries }) => {
       </div>
 
       {dailySeries.length === 0 ? (
-        <div className="rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground">
+        <div className="bento-card p-6 text-center text-sm text-muted-foreground">
           Chưa có dữ liệu xu hướng cho khoảng thời gian đã chọn.
         </div>
       ) : (
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
-          <article className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-card p-4">
+          <article className="bento-card grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 p-5">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold">Doanh thu thực tế theo ngày</h3>
-              <span className="text-xs text-muted-foreground tabular-nums">
+              <h3 className="text-sm font-normal">Doanh thu thực tế theo ngày</h3>
+              <span className="font-mono text-xs text-muted-foreground tabular-nums">
                 Đỉnh: {formatCurrency(maxRevenue)}
               </span>
             </div>
@@ -165,12 +165,16 @@ export const TrendCharts: React.FC<TrendChartsProps> = ({ dailySeries }) => {
                       y={amount > 0 ? Math.min(y, PAD.top + PLOT_H - 2) : PAD.top + PLOT_H - 1}
                       width={barWidth}
                       height={amount > 0 ? Math.max(2, barH) : 1}
-                      rx={2}
+                      rx={3}
+                      style={{
+                        transformBox: 'fill-box',
+                        animationDelay: `${Math.min(idx, 12) * 28}ms`,
+                      }}
                       className={
                         isSelected
-                          ? 'pointer-events-none fill-primary'
+                          ? 'cospace-bar-grow origin-bottom pointer-events-none fill-primary'
                           : amount > 0
-                            ? 'pointer-events-none fill-primary/80 transition-opacity'
+                            ? 'cospace-bar-grow origin-bottom pointer-events-none fill-primary/80 transition-opacity'
                             : 'pointer-events-none fill-muted'
                       }
                     />
@@ -202,10 +206,12 @@ export const TrendCharts: React.FC<TrendChartsProps> = ({ dailySeries }) => {
             </svg>
           </article>
 
-          <article className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-card p-4">
+          <article className="bento-card grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 p-5">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold">Tỷ lệ lấp đầy theo ngày (%)</h3>
-              <span className="text-xs text-muted-foreground tabular-nums">Thang 0% – 100%</span>
+              <h3 className="text-sm font-normal">Tỷ lệ lấp đầy theo ngày (%)</h3>
+              <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                Thang 0% – 100%
+              </span>
             </div>
             <svg
               viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
@@ -305,7 +311,7 @@ export const TrendCharts: React.FC<TrendChartsProps> = ({ dailySeries }) => {
 
       {/* Always in DOM for screen readers; visually expanded when user toggles "Xem bảng số liệu". */}
       <div
-        className={showTable ? 'min-w-0 overflow-x-auto rounded-xl border bg-card' : 'sr-only'}
+        className={showTable ? 'bento-card min-w-0 overflow-x-auto' : 'sr-only'}
         data-testid="trends-daily-table-container"
       >
         <table

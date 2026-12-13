@@ -51,18 +51,18 @@ export function MobileBookingBar({ pricePerHour, targetId }: MobileBookingBarPro
       data-testid="mobile-booking-bar"
       data-state={panelReached ? 'hidden' : 'visible'}
       className={cn(
-        'fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 backdrop-blur-md transition-[transform,opacity,visibility] duration-300 ease-editorial lg:hidden',
+        'fixed inset-x-0 bottom-0 z-30 glass-nav rounded-none border-x-0 border-b-0 transition-[transform,opacity,visibility] duration-300 ease-editorial lg:hidden',
         panelReached ? 'invisible translate-y-full opacity-0' : 'visible translate-y-0 opacity-100',
       )}
     >
       <div className="container-page flex items-center justify-between gap-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <p className="grid min-w-0 leading-tight">
           <span className="text-xs text-muted-foreground">Giá thuê</span>
-          <span className="truncate text-[1.0625rem] font-bold tabular-nums">
+          <span className="truncate font-mono text-[1.0625rem] font-medium tabular-nums">
             {formatVnd(pricePerHour)}
           </span>
         </p>
-        <Button type="button" className="min-w-36" onClick={handleClick}>
+        <Button type="button" variant="glass" className="min-w-36" onClick={handleClick}>
           <CalendarClock aria-hidden="true" />
           Đặt chỗ
         </Button>

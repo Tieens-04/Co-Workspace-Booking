@@ -88,7 +88,7 @@ export function ActiveFilters({
           type="button"
           onClick={() => onRemove(chip.filter)}
           aria-label={`Bỏ lọc: ${chip.label}`}
-          className="inline-flex h-9 max-w-full items-center gap-1.5 rounded-full border bg-card pr-2.5 pl-3.5 text-[0.8125rem] font-medium text-foreground transition-colors duration-150 hover:border-input focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+          className="inline-flex h-9 max-w-full items-center gap-1.5 rounded-full border border-border bg-surface-elevated pr-2.5 pl-3.5 font-mono text-xs font-medium text-foreground transition-colors duration-150 hover:border-outline-bright focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
         >
           <span className="truncate tabular-nums">{chip.label}</span>
           <X aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />

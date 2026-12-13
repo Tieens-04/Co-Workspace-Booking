@@ -1005,10 +1005,10 @@ export const AdminBookingsPage: React.FC = () => {
         className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="admin-bookings-title" className="text-h3">
+          <h2 id="admin-bookings-title" className="text-h3 font-normal">
             Danh sách đơn đặt phòng{' '}
             <span
-              className="text-sm font-medium text-muted-foreground tabular-nums"
+              className="font-mono text-sm font-normal text-muted-foreground tabular-nums"
               data-testid="total-bookings-count"
             >
               ({pagination.total} đơn)
@@ -1156,7 +1156,7 @@ export const AdminBookingsPage: React.FC = () => {
         }}
       >
         <DialogContent
-          className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"
+          className="max-h-[90vh] overflow-y-auto rounded-[24px] sm:max-w-2xl"
           data-testid="admin-series-modal"
         >
           <DialogHeader>

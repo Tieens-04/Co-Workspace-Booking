@@ -24,9 +24,9 @@ interface RevealProps extends React.HTMLAttributes<HTMLElement> {
  */
 export function Reveal({
   as = 'div',
-  y = 24,
-  duration = 0.6,
-  stagger = 0.08,
+  y = 14,
+  duration = 0.44,
+  stagger = 0.045,
   delay = 0,
   immediate = false,
   children,

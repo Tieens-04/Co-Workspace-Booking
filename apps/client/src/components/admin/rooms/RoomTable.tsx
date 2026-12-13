@@ -38,7 +38,7 @@ export function RoomTable({ rooms, loadingRoomId, activeRoomId, onEdit }: RoomTa
       </p>
       <div className={st.frame}>
         <Table className={cn('md:min-w-[760px]', st.table)} data-testid="admin-room-table">
-          <TableHeader className={cn('bg-muted/40', st.header)}>
+          <TableHeader className={cn('bg-surface-elevated', st.header)}>
             <TableRow className="hover:bg-transparent">
               <TableHead className={cn(adminHeadClass, 'w-24')}>Ảnh</TableHead>
               <TableHead className={adminHeadClass}>Tên phòng</TableHead>
@@ -81,17 +81,17 @@ export function RoomTable({ rooms, loadingRoomId, activeRoomId, onEdit }: RoomTa
                   <TableCell
                     className={cn(CELL_CLASS, st.noLabel, 'whitespace-normal max-md:self-center')}
                   >
-                    <strong className="font-semibold wrap-anywhere">{room.name}</strong>
+                    <strong className="font-medium wrap-anywhere">{room.name}</strong>
                   </TableCell>
                   <TableCell
                     data-label="Sức chứa"
-                    className={cn(CELL_CLASS, 'text-right tabular-nums')}
+                    className={cn(CELL_CLASS, 'text-right font-mono tabular-nums')}
                   >
                     {room.capacity} người
                   </TableCell>
                   <TableCell
                     data-label="Đơn giá / giờ"
-                    className={cn(CELL_CLASS, 'text-right font-semibold tabular-nums')}
+                    className={cn(CELL_CLASS, 'text-right font-mono font-medium tabular-nums')}
                   >
                     {Number(room.pricePerHour).toLocaleString('vi-VN')} đ/h
                   </TableCell>

@@ -19,9 +19,8 @@ interface RoomCardProps {
 }
 
 /**
- * Photo-first room card: 4:3 photo, bold name, capacity + key amenities, price per hour and a
- * "Xem chi tiết" link that covers the whole card. Only MAINTENANCE gets a badge; the list never
- * claims a room is free (availability depends on the date chosen on the detail page).
+ * Matte Bento room card: 4:3 framed photo, light-weight room title, mono capacity + amenity
+ * capsules, tabular VND rate, and a full-card accessible link to `/rooms/:id`.
  */
 export const RoomCard = memo(function RoomCard({
   room,
@@ -37,9 +36,9 @@ export const RoomCard = memo(function RoomCard({
   return (
     <article
       data-status={room.status}
-      className="group relative grid h-full grid-rows-[auto_1fr] overflow-hidden rounded-xl border bg-card transition-[transform,border-color,box-shadow] duration-300 ease-editorial focus-within:border-input hover:border-input hover:shadow-soft motion-safe:focus-within:-translate-y-1 motion-safe:hover:-translate-y-1"
+      className="bento-card list-virtual-row group relative flex h-full flex-col gap-4 p-5 transition-[border-color,box-shadow,transform] duration-200 ease-editorial focus-within:border-ring hover:-translate-y-0.5 hover:border-outline-bright motion-reduce:transform-none"
     >
-      <div className="relative aspect-[4/3] overflow-hidden bg-muted">
+      <div className="relative aspect-[4/3] overflow-hidden rounded-[16px] border border-border bg-background">
         <img
           src={imgSrc}
           alt={room.name}
@@ -56,43 +55,52 @@ export const RoomCard = memo(function RoomCard({
         )}
       </div>
 
-      <div className="grid grid-rows-[auto_1fr_auto] gap-3 p-5">
-        {/* Free-text names up to 191 chars (CWB-72): wrap anywhere, clamp to 3 lines. */}
-        <h3 title={room.name} className="line-clamp-3 text-h3 font-bold wrap-anywhere">
-          {room.name}
-        </h3>
+      <div className="flex flex-1 flex-col justify-between gap-4">
+        <div className="grid gap-3">
+          {/* Free-text names up to 191 chars (CWB-72): wrap anywhere, clamp to 3 lines. */}
+          <h3 title={room.name} className="line-clamp-3 text-h3 font-normal wrap-anywhere">
+            {room.name}
+          </h3>
 
-        <ul
-          className="flex flex-wrap content-start gap-x-3.5 gap-y-1.5 text-sm text-muted-foreground"
-          aria-label="Tiện ích phòng"
-        >
-          <li className="inline-flex items-center gap-1.5 font-medium text-foreground tabular-nums">
-            <Users aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-            {`${room.capacity} người`}
-          </li>
-          {visibleAmenities.map((amenity) => (
-            <li key={amenity.id} className="inline-flex items-center gap-1.5">
-              <AmenityIcon icon={amenity.icon} className="size-3.5" />
-              {amenity.name}
+          <ul
+            className="flex flex-wrap content-start gap-1.5 text-xs text-muted-foreground"
+            aria-label="Tiện ích phòng"
+          >
+            <li className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-elevated px-2.5 py-1 font-mono text-[11.5px] text-foreground tabular-nums">
+              <Users aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+              {`${room.capacity} người`}
             </li>
-          ))}
-          {hiddenAmenityCount > 0 && <li className="tabular-nums">+{hiddenAmenityCount}</li>}
-        </ul>
+            {visibleAmenities.map((amenity) => (
+              <li
+                key={amenity.id}
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-elevated px-2.5 py-1 font-mono text-[11.5px] text-muted-foreground"
+              >
+                <AmenityIcon icon={amenity.icon} className="size-3.5" />
+                {amenity.name}
+              </li>
+            ))}
+            {hiddenAmenityCount > 0 && (
+              <li className="inline-flex items-center rounded-full border border-border bg-surface-elevated px-2.5 py-1 font-mono text-[11.5px] tabular-nums">
+                +{hiddenAmenityCount}
+              </li>
+            )}
+          </ul>
+        </div>
 
-        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t pt-2">
-          <span className="text-[1.0625rem] font-bold tabular-nums">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-border/70 pt-3">
+          <span className="font-mono text-base font-medium text-foreground tabular-nums">
             {formatVnd(room.pricePerHour)}
           </span>
           <Link
             to={`/rooms/${room.id}`}
             state={{ from }}
             aria-label={`Xem chi tiết ${room.name}`}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-sm text-sm font-semibold text-foreground no-underline after:absolute after:inset-0 after:rounded-xl after:content-['']"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-surface-elevated px-3.5 text-xs font-medium text-foreground no-underline transition-colors duration-150 after:absolute after:inset-0 after:rounded-[24px] after:content-[''] group-hover:border-outline-bright"
           >
             Xem chi tiết
             <ArrowRight
               aria-hidden="true"
-              className="size-4 transition-transform duration-300 ease-editorial group-focus-within:translate-x-1 group-hover:translate-x-1"
+              className="size-3.5 transition-transform duration-200 ease-editorial group-focus-within:translate-x-0.5 group-hover:translate-x-0.5"
             />
           </Link>
         </div>

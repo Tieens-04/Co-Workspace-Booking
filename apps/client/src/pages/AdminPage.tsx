@@ -738,6 +738,7 @@ export const AdminPage: React.FC = () => {
         actions={
           <Button
             type="button"
+            variant="glass"
             onClick={(event) => handleOpenCreate(event.currentTarget)}
             data-testid="admin-add-room-btn"
           >
@@ -781,9 +782,9 @@ export const AdminPage: React.FC = () => {
           aria-labelledby="admin-room-list-title"
         >
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <h2 id="admin-room-list-title" className="text-h3">
+            <h2 id="admin-room-list-title" className="text-h3 font-normal">
               Danh sách phòng làm việc{' '}
-              <span className="text-sm font-medium text-muted-foreground tabular-nums">
+              <span className="font-mono text-sm font-normal text-muted-foreground tabular-nums">
                 ({totalRooms} phòng)
               </span>
             </h2>
@@ -815,7 +816,7 @@ export const AdminPage: React.FC = () => {
 
           {isLoadingRooms && (
             <div
-              className="grid gap-3 rounded-xl border bg-card p-4"
+              className="bento-card grid gap-3 p-4"
               data-testid="admin-loading-state"
               aria-busy="true"
             >
