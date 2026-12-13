@@ -877,3 +877,71 @@ test('server Dockerfile prunes devDependencies while keeping Prisma CLI in produ
     'builder stage must install production-only @cospace/server dependencies after build and regenerate Prisma client before runner',
   );
 });
+
+test('docs/application-reference.md matches live routes, GET /rooms query, AUDIT_ACTIONS, and server directory structure (A01-07)', async () => {
+  const repoRoot = path.resolve(__dirname, '..');
+  const [doc, auditRepoSource] = await Promise.all([
+    readFile(path.join(repoRoot, 'docs/application-reference.md'), 'utf8'),
+    readFile(path.join(repoRoot, 'apps/server/src/repositories/audit.repository.ts'), 'utf8'),
+  ]);
+
+  const actionsMatch = auditRepoSource.match(
+    /export const AUDIT_ACTIONS\s*=\s*\[([\s\S]*?)\]\s*as const;/,
+  );
+  assert.ok(actionsMatch, 'AUDIT_ACTIONS tuple must exist in audit.repository.ts');
+  const auditActions = Array.from(actionsMatch[1].matchAll(/'([A-Z0-9_]+)'/g), (m) => m[1]);
+  assert.ok(auditActions.length >= 23, 'expected at least 23 AUDIT_ACTIONS values');
+
+  const auditSectionMatch = doc.match(/### 8\. Nhật Ký Thao Tác Quản Trị[\s\S]*?(?=### 9\.)/);
+  assert.ok(auditSectionMatch, 'section 8 (Audit Log) must exist in docs/application-reference.md');
+  const auditSection = auditSectionMatch[0];
+  for (const action of auditActions) {
+    assert.ok(
+      auditSection.includes(`\`${action}\``),
+      `docs/application-reference.md section 8 must document AUDIT_ACTION \`${action}\``,
+    );
+  }
+  assert.doesNotMatch(
+    auditSection,
+    /\b(?:ROOM_ARCHIVED|ROOM_RESTORED)\b/,
+    'docs/application-reference.md section 8 must not list non-existent ROOM_ARCHIVED or ROOM_RESTORED',
+  );
+
+  assert.doesNotMatch(
+    doc,
+    /├──\s*domain\//,
+    'docs/application-reference.md must not document non-existent apps/server/src/domain/',
+  );
+  assert.doesNotMatch(
+    doc,
+    /\/api\/v1\/me[^\r\n]*404 Not Found/,
+    'docs/application-reference.md must not claim /api/v1/me returns 404 Not Found',
+  );
+
+  const roomsSectionMatch = doc.match(
+    /### 1\. Danh sách phòng: `GET \/api\/v1\/rooms`[\s\S]*?(?=### 2\.)/,
+  );
+  assert.ok(roomsSectionMatch, 'GET /api/v1/rooms section must exist');
+  const roomsSection = roomsSectionMatch[0];
+  for (const param of ['`sort`', '`date`', '`startTime`', '`endTime`']) {
+    assert.ok(roomsSection.includes(param), `GET /api/v1/rooms docs must mention ${param}`);
+  }
+  assert.doesNotMatch(
+    roomsSection,
+    /ví dụ\s*`sort`/,
+    'GET /api/v1/rooms docs must not list sort as a rejected unknown parameter',
+  );
+
+  const rbacSectionMatch = doc.match(/### 2\. Bảng Phân Quyền Tuyến Đường[\s\S]*?(?=### 3\.)/);
+  assert.ok(rbacSectionMatch, 'RBAC route table section must exist');
+  const rbacSection = rbacSectionMatch[0];
+  for (const route of [
+    '/api/v1/site-config',
+    '/api/v1/payments/vnpay/ipn',
+    '/api/v1/payments/vnpay/return',
+    '/api/v1/auth/resend-verification',
+    '/api/v1/auth/extend-session',
+  ]) {
+    assert.ok(rbacSection.includes(route), `RBAC route table must include ${route}`);
+  }
+});

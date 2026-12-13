@@ -211,17 +211,20 @@ Hỗ trợ phân trang và bộ lọc linh hoạt:
   - `maxPrice` (tùy chọn): Giá theo giờ tối đa (không âm, inclusive), tối đa 2 chữ số thập phân. Giá phải nằm trong phạm vi `DECIMAL(10,2)`; `minPrice > maxPrice` sẽ trả về `400 VALIDATION_ERROR`.
   - `amenityIds` (tùy chọn): Chuỗi danh sách UUID phân cách bằng dấu phẩy (ví dụ `uuid1,uuid2`). Tự động chuẩn hóa khoảng trắng và loại bỏ ID trùng lặp.
   - `q` (tùy chọn, CWB-84 / CWB-94, tối đa 100 ký tự, tự trim): Từ khóa tìm chuỗi con trong tên phòng (không phân biệt hoa thường, giữ nguyên tìm tiếng Việt có dấu). Các ký tự `%`, `_`, `\` được escape ở tầng truy vấn MySQL để khớp đúng ký tự literal thay vì làm wildcard `LIKE`.
+  - `sort` (tùy chọn): Sắp xếp kết quả theo `price_asc`, `price_desc`, `capacity_asc`, `capacity_desc`, hoặc `newest` (mặc định `newest`). Mọi chế độ đều dùng `id ASC` làm tie-breaker xác định.
+  - `date` (tùy chọn): Ngày đặt theo lịch thực tế (`YYYY-MM-DD`). Phải đi cùng `startTime` và `endTime`.
+  - `startTime`, `endTime` (tùy chọn): Khung giờ tìm phòng trống (`HH:mm` hoặc `HH:mm:ss`), hiểu theo múi giờ Việt Nam (`+07:00`). Bộ 3 `date`, `startTime`, `endTime` phải cung cấp cùng nhau và vượt qua quy tắc `validateBookingTime`; chỉ trả về các phòng `AVAILABLE` không trùng booking chặn slot (`CONFIRMED`) và không giao `Closure` (bao gồm đóng cửa toàn cơ sở `roomId = null`).
 - **Quy tắc lọc tiện ích (Amenity ALL Semantics)**:
   - Phòng phải sở hữu **tất cả** các tiện ích trong `amenityIds` mới xuất hiện trong kết quả. Phòng chỉ có một phần hoặc không có tiện ích nào sẽ bị loại trừ.
   - UUID hợp lệ nhưng không tồn tại trong hệ thống sẽ trả về danh sách rỗng (`total: 0`), không báo lỗi.
 - **Kiểm tra đầu vào (Strict Query Whitelisting)**:
-  - Bất kỳ query parameter nào không nằm trong danh sách cho phép (ví dụ `sort`, `order`) hoặc sai định dạng sẽ bị từ chối ngay lập tức với `400 VALIDATION_ERROR` trước khi truy cập cơ sở dữ liệu.
+  - Bất kỳ query parameter nào không nằm trong danh sách cho phép (ví dụ `order`, `filter`) hoặc sai định dạng sẽ bị từ chối ngay lập tức với `400 VALIDATION_ERROR` trước khi truy cập cơ sở dữ liệu.
 - **Phân trang & Ảnh bìa (Pagination & Cover Fallback)**:
   - `data.pagination`: Chứa `{ page, limit, total, totalPages }`. Trang vượt quá phạm vi dữ liệu sẽ trả danh sách `items: []` rỗng kèm metadata, không báo lỗi.
   - `data.maxAdvanceDays` (CWB-120): Số ngày đặt trước tối đa (`BOOKING_MAX_ADVANCE_DAYS`) để bộ lọc khung giờ ở client đồng bộ ngưỡng thời gian với backend.
   - `coverImage`: Lấy ảnh primary đầu tiên; nếu phòng không có ảnh primary thì lấy ảnh đầu tiên theo thứ tự tạo (`createdAt/id`); nếu phòng không có ảnh nào thì trả về `null`.
   - `pricePerHour`: Luôn được định dạng chuỗi số thập phân 2 chữ số (ví dụ `"180000.00"`).
-  - Sắp xếp mặc định: Cố định theo `createdAt DESC`, sau đó `id ASC`.
+  - Phạm vi & sắp xếp: Danh sách công khai luôn loại trừ phòng `ARCHIVED` (và chỉ giữ phòng `AVAILABLE` khi lọc theo khung giờ); sắp xếp mặc định `newest` (`createdAt DESC`, sau đó `id ASC`).
 
 **Ví dụ phản hồi `200 OK`:**
 
@@ -274,7 +277,7 @@ Hỗ trợ phân trang và bộ lọc linh hoạt:
   - Trong `images`: Ảnh primary được xếp lên đầu tiên.
   - Trong `amenities`: Được sắp xếp theo thứ tự bảng chữ cái của tên tiện ích (`name ASC`).
   - **Bảo mật dữ liệu**: Không làm lộ `publicId` (Cloudinary) hoặc dữ liệu bảng nối trung gian (`roomId`, `amenityId`).
-  - Khi `id` hợp lệ nhưng phòng không tồn tại trong hệ thống: Trả về mã lỗi `404 ROOM_NOT_FOUND`.
+  - Khi `id` hợp lệ nhưng phòng không tồn tại trong hệ thống hoặc đang ở trạng thái `ARCHIVED`: Trả về mã lỗi `404 ROOM_NOT_FOUND`.
 
 **Ví dụ phản hồi `200 OK`:**
 
@@ -513,17 +516,21 @@ Authorization: Bearer <access_token>
 
 ### 2. Bảng Phân Quyền Tuyến Đường
 
-| Nhóm Route          | Middleware Áp Dụng                           |  CUSTOMER  |   ADMIN    | Không Có Token |
-| ------------------- | -------------------------------------------- | :--------: | :--------: | :------------: |
-| `/api/v1/auth/*`    | Không (Public)                               |     ✅     |     ✅     |       ✅       |
-| `/api/v1/health`    | Không (Public)                               |     ✅     |     ✅     |       ✅       |
-| `/api/v1/rooms/*`   | Không (Public)                               |     ✅     |     ✅     |       ✅       |
-| `/api/v1/amenities` | Không (Public)                               |     ✅     |     ✅     |       ✅       |
-| `/api/v1/me/*`      | `verifyToken`                                |     ✅     |     ✅     |   ❌ (`401`)   |
-| `/api/v1/bookings`  | `verifyToken` → `checkRole([Role.CUSTOMER])` |     ✅     | ❌ (`403`) |   ❌ (`401`)   |
-| `/api/v1/admin/*`   | `verifyToken` → `checkRole([Role.ADMIN])`    | ❌ (`403`) |     ✅     |   ❌ (`401`)   |
+| Nhóm Route                                                                                                                                | Middleware Áp Dụng                           |  CUSTOMER  |   ADMIN    | Không Có Token |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | :--------: | :--------: | :------------: |
+| `/api/v1/auth/register`, `/api/v1/auth/login`, `/api/v1/auth/forgot-password`, `/api/v1/auth/reset-password`, `/api/v1/auth/verify-email` | Không (Public)                               |     ✅     |     ✅     |       ✅       |
+| `/api/v1/auth/resend-verification`, `/api/v1/auth/extend-session`                                                                         | `verifyToken`                                |     ✅     |     ✅     |   ❌ (`401`)   |
+| `/api/v1/health`                                                                                                                          | Không (Public)                               |     ✅     |     ✅     |       ✅       |
+| `/api/v1/rooms/*`                                                                                                                         | Không (Public)                               |     ✅     |     ✅     |       ✅       |
+| `/api/v1/amenities`                                                                                                                       | Không (Public)                               |     ✅     |     ✅     |       ✅       |
+| `/api/v1/site-config`                                                                                                                     | Không (Public)                               |     ✅     |     ✅     |       ✅       |
+| `/api/v1/payments/vnpay/ipn`                                                                                                              | Không (Public + xác thực chữ ký HMAC-SHA512) |     ✅     |     ✅     |       ✅       |
+| `/api/v1/payments/vnpay/return`                                                                                                           | `verifyToken` → `checkRole([Role.CUSTOMER])` |     ✅     | ❌ (`403`) |   ❌ (`401`)   |
+| `/api/v1/me/*`                                                                                                                            | `verifyToken`                                |     ✅     |     ✅     |   ❌ (`401`)   |
+| `/api/v1/bookings/*`                                                                                                                      | `verifyToken` → `checkRole([Role.CUSTOMER])` |     ✅     | ❌ (`403`) |   ❌ (`401`)   |
+| `/api/v1/admin/*`                                                                                                                         | `verifyToken` → `checkRole([Role.ADMIN])`    | ❌ (`403`) |     ✅     |   ❌ (`401`)   |
 
-> **Lưu ý về endpoint nghiệp vụ Admin:** Nhóm `/api/v1/admin` hiện đã cung cấp các endpoint quản lý phòng (`/api/v1/admin/rooms`). Nhóm `/api/v1/me` hiện tại đã được dựng router và gắn middleware bảo vệ, nhưng chưa có endpoint nghiệp vụ cụ thể (trả về mã `404 Not Found`).
+> **Lưu ý các nhóm endpoint hiện hành:** Nhóm `/api/v1/me` cung cấp `GET /`, `PATCH /`, `POST /password`, `POST /logout-all`, và `POST /deletion`. Nhóm `/api/v1/admin` cung cấp `/rooms`, `/amenities`, `/bookings`, `/revenue` (cùng alias `/bookings/revenue`), `/reports/bookings.csv`, `/reports/revenue.csv`, `/dashboard/*`, `/users`, `/closures`, `/audit-events`, và `/email-outbox`. Riêng `/api/v1/dev/vnpay-sandbox/*` chỉ được gắn khi `VNPAY_ENABLE_MOCK=true` và `NODE_ENV !== 'production'`.
 
 ### 3. Quy Ước Mã Lỗi Xác Thực & Phân Quyền
 
@@ -1122,7 +1129,7 @@ npm run test --workspace=apps/client -- src/__tests__/AdminBookingsPage.test.tsx
 ### 8. Nhật Ký Thao Tác Quản Trị (Audit Log, CWB-67)
 
 - **Ghi nhận**: bảng `audit_events` (append-only, không FK để sự kiện vẫn còn khi bản ghi gốc bị xóa). Mỗi sự kiện được ghi **trong cùng transaction** với thay đổi nghiệp vụ: rollback thì không có sự kiện.
-- **Các thao tác được ghi**: `BOOKING_GUEST_CREATED`, `BOOKING_CREATED_BY_ADMIN`, `BOOKING_PAYMENT_CONFIRMED`, `BOOKING_CANCELLED_BY_ADMIN`, `BOOKING_CHECKED_IN`, `BOOKING_COMPLETED`, `BOOKING_MARKED_NO_SHOW`, `BOOKING_RESCHEDULED`, `BOOKING_REFUNDED`, `BOOKING_SERIES_CREATED_BY_ADMIN`, `BOOKING_SERIES_GUEST_CREATED`, `BOOKING_SERIES_CANCELLED_BY_ADMIN`, `BOOKING_SERIES_RESCHEDULED` (`entityType = BOOKING_SERIES`), `ROOM_STATUS_CHANGED` (chỉ khi trạng thái phòng thực sự đổi), `ROOM_ARCHIVED`, `ROOM_RESTORED`, `USER_LOCKED`, `USER_UNLOCKED` (CWB-79, `entityType = USER`, `after` chứa trạng thái mới và lý do), `CLOSURE_CREATED`, `CLOSURE_UPDATED`, `CLOSURE_DELETED` (CWB-86, `entityType = CLOSURE`, lưu `roomId`, `startTime`, `endTime`, `reason` và `acknowledgeConflictingBookings`).
+- **Các thao tác được ghi**: `BOOKING_GUEST_CREATED`, `BOOKING_CREATED_BY_ADMIN`, `BOOKING_PAYMENT_CONFIRMED`, `BOOKING_PAYMENT_CONFIRMED_ONLINE`, `BOOKING_PAYMENT_LATE_WEBHOOK_ON_CANCELLED`, `BOOKING_PAYMENT_DUPLICATE_CHANNEL`, `BOOKING_PAYMENT_AMOUNT_MISMATCH`, `BOOKING_CANCELLED_BY_ADMIN`, `BOOKING_CHECKED_IN`, `BOOKING_COMPLETED`, `BOOKING_MARKED_NO_SHOW`, `BOOKING_RESCHEDULED`, `BOOKING_REFUNDED`, `BOOKING_SERIES_CREATED_BY_ADMIN`, `BOOKING_SERIES_GUEST_CREATED`, `BOOKING_SERIES_CANCELLED_BY_ADMIN`, `BOOKING_SERIES_RESCHEDULED` (`entityType = BOOKING_SERIES`), `ROOM_STATUS_CHANGED` (chỉ khi trạng thái phòng thực sự đổi, bao gồm lưu trữ/khôi phục), `USER_LOCKED`, `USER_UNLOCKED` (CWB-79, `entityType = USER`, `after` chứa trạng thái mới và lý do), `CLOSURE_CREATED`, `CLOSURE_UPDATED`, `CLOSURE_DELETED` (CWB-86, `entityType = CLOSURE`, lưu `roomId`, `startTime`, `endTime`, `reason` và `acknowledgeConflictingBookings`).
 - **Người thực hiện** lấy từ JWT đã xác thực (`sub`, `role`), không bao giờ lấy từ body.
 - **Không ghi trùng**: retry idempotent (đã PAID, đã CANCELLED, đã check-in, replay `Idempotency-Key`), cập nhật không làm thay đổi trường nào và request bị từ chối (`400/401/403/404/409`) không tạo sự kiện. Các xác nhận thanh toán đồng thời chỉ tạo 1 sự kiện nhờ khóa dòng.
 - **Dữ liệu**: `before`/`after` chỉ chứa trường trạng thái (mã đơn, status, paymentStatus, paymentMethod, checkedInAt, cancellationReason; với đổi lịch `BOOKING_RESCHEDULED` (`CUSTOMER`) là `bookingCode`, `roomId`, `startTime`, `endTime`, `totalAmount`; với phòng là status; với khung đóng cửa là roomId, startTime, endTime, reason). Sự kiện tạo đơn khách vãng lai **không** lưu tên/SĐT khách.
@@ -1204,11 +1211,14 @@ npm run test --workspace=apps/client -- src/__tests__/AdminClosuresPage.test.tsx
 ```text
 apps/server/src/
 ├── config/          # Cấu hình môi trường, hằng số hệ thống
-├── domain/          # Entities & Business Models độc lập
-├── repositories/    # Data Access Layer (Prisma ORM query)
-├── services/        # Business Logic & Use Cases (Quy tắc đặt cọc, tính tiền, overlap)
 ├── controllers/     # HTTP Request Handlers (Nhận request và phản hồi)
-├── routes/          # Định tuyến API (/api/v1/...)
 ├── middlewares/     # JWT Authentication, RBAC, Validate input, Error handling
-└── utils/           # Response formatters, logger, helper functions
+├── repositories/    # Data Access Layer (Prisma ORM query & khóa dòng)
+├── routes/          # Định tuyến API (/api/v1/...)
+├── scripts/         # Script tiện ích nội bộ phía server
+├── services/        # Business Logic & Use Cases (Quy tắc đặt phòng, tính tiền, overlap)
+├── types/           # Kiểu TypeScript nội bộ & hợp đồng DTO
+├── utils/           # Response formatters, logger, helper functions
+├── validators/      # Zod schemas kiểm tra đầu vào query/params/body
+└── __tests__/       # Unit & MySQL integration tests
 ```

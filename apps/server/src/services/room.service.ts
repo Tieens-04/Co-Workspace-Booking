@@ -126,10 +126,6 @@ export class RoomService {
     };
   }
 
-  mapToRoomDetail(room: RoomDetailRecord): RoomDetail {
-    return toRoomDetailDto(room);
-  }
-
   async getRoomById(id: string): Promise<RoomDetail> {
     const room = await this.roomRepo.findById(id);
     if (!room || room.status === RoomStatus.ARCHIVED) {

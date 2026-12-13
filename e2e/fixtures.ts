@@ -115,19 +115,68 @@ export class Scenario {
     try {
       const roomIds = this.rooms.map((room) => room.id);
       const userIds = this.users.map((user) => user.id);
-      await this.db.closure.deleteMany({
-        where: { OR: [{ roomId: { in: roomIds } }, { createdById: { in: userIds } }] },
-      });
-      await this.db.booking.deleteMany({
-        where: { OR: [{ roomId: { in: roomIds } }, { userId: { in: userIds } }] },
-      });
-      await this.db.bookingSeries.deleteMany({
-        where: { OR: [{ roomId: { in: roomIds } }, { userId: { in: userIds } }] },
-      });
-      await this.db.room.deleteMany({ where: { id: { in: roomIds } } });
-      await this.db.user.deleteMany({
-        where: { OR: [{ id: { in: userIds } }, { email: { in: this.registeredEmails } }] },
-      });
+      const registeredUsers =
+        this.registeredEmails.length > 0
+          ? await this.db.user.findMany({
+              where: { email: { in: this.registeredEmails } },
+              select: { id: true },
+            })
+          : [];
+      const allUserIds = [...new Set([...userIds, ...registeredUsers.map((user) => user.id)])];
+
+      const closureWhere = {
+        OR: [
+          ...(roomIds.length > 0 ? [{ roomId: { in: roomIds } }] : []),
+          ...(allUserIds.length > 0 ? [{ createdById: { in: allUserIds } }] : []),
+        ],
+      };
+      const bookingWhere = {
+        OR: [
+          ...(roomIds.length > 0 ? [{ roomId: { in: roomIds } }] : []),
+          ...(allUserIds.length > 0 ? [{ userId: { in: allUserIds } }] : []),
+        ],
+      };
+
+      const [closures, bookings, series] = await Promise.all([
+        closureWhere.OR.length > 0
+          ? this.db.closure.findMany({ where: closureWhere, select: { id: true } })
+          : Promise.resolve([]),
+        bookingWhere.OR.length > 0
+          ? this.db.booking.findMany({ where: bookingWhere, select: { id: true } })
+          : Promise.resolve([]),
+        bookingWhere.OR.length > 0
+          ? this.db.bookingSeries.findMany({ where: bookingWhere, select: { id: true } })
+          : Promise.resolve([]),
+      ]);
+
+      const entityIds = [
+        ...allUserIds,
+        ...roomIds,
+        ...closures.map((closure) => closure.id),
+        ...bookings.map((booking) => booking.id),
+        ...series.map((item) => item.id),
+      ];
+      const auditFilters = [
+        ...(allUserIds.length > 0 ? [{ actorId: { in: allUserIds } }] : []),
+        ...(entityIds.length > 0 ? [{ entityId: { in: entityIds } }] : []),
+      ];
+      if (auditFilters.length > 0) {
+        await this.db.auditEvent.deleteMany({ where: { OR: auditFilters } });
+      }
+
+      if (closureWhere.OR.length > 0) {
+        await this.db.closure.deleteMany({ where: closureWhere });
+      }
+      if (bookingWhere.OR.length > 0) {
+        await this.db.booking.deleteMany({ where: bookingWhere });
+        await this.db.bookingSeries.deleteMany({ where: bookingWhere });
+      }
+      if (roomIds.length > 0) {
+        await this.db.room.deleteMany({ where: { id: { in: roomIds } } });
+      }
+      if (allUserIds.length > 0) {
+        await this.db.user.deleteMany({ where: { id: { in: allUserIds } } });
+      }
     } finally {
       await this.db.$disconnect();
     }

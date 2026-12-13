@@ -6,6 +6,7 @@ import app from '../app.js';
 import prisma from '../utils/prisma.util.js';
 import { generateToken } from '../utils/jwt.util.js';
 import { testBookingCode } from './support/test-booking-code.js';
+import { TestAccounts } from './support/test-accounts.js';
 
 describe('CWB-67 audit log for admin mutations (real MySQL)', () => {
   const prefix = `test_audit_${randomUUID().slice(0, 8)}`;
@@ -346,6 +347,87 @@ describe('CWB-67 audit log for admin mutations (real MySQL)', () => {
           .query(query)
           .set(auth(adminToken));
         expect(bad.status).toBe(400);
+      }
+    });
+  });
+
+  describe('TestAccounts.cleanup() audit_events teardown (A01-09)', () => {
+    it('deletes audit_events matching actorId or entityId of created accounts while preserving unrelated rows', async () => {
+      const localAccounts = new TestAccounts();
+      const actorAccountId = randomUUID();
+      const entityAccountId = randomUUID();
+      const outsiderId = randomUUID();
+      localAccounts.token(Role.ADMIN, actorAccountId);
+      localAccounts.token(Role.CUSTOMER, entityAccountId);
+      await localAccounts.persist();
+      const postPersistActorId = randomUUID();
+      localAccounts.token(Role.CUSTOMER, postPersistActorId);
+
+      const actorEvent = await prisma.auditEvent.create({
+        data: {
+          actorId: actorAccountId,
+          actorRole: Role.ADMIN,
+          action: 'BOOKING_CANCELLED_BY_ADMIN',
+          entityType: 'BOOKING',
+          entityId: randomUUID(),
+        },
+      });
+      const entityEvent = await prisma.auditEvent.create({
+        data: {
+          actorId: outsiderId,
+          actorRole: Role.ADMIN,
+          action: 'USER_LOCKED',
+          entityType: 'USER',
+          entityId: entityAccountId,
+        },
+      });
+      const postPersistActorEvent = await prisma.auditEvent.create({
+        data: {
+          actorId: postPersistActorId,
+          actorRole: Role.CUSTOMER,
+          action: 'BOOKING_RESCHEDULED',
+          entityType: 'BOOKING',
+          entityId: randomUUID(),
+        },
+      });
+      const postPersistEntityEvent = await prisma.auditEvent.create({
+        data: {
+          actorId: outsiderId,
+          actorRole: Role.ADMIN,
+          action: 'USER_LOCKED',
+          entityType: 'USER',
+          entityId: postPersistActorId,
+        },
+      });
+      const outsiderEvent = await prisma.auditEvent.create({
+        data: {
+          actorId: outsiderId,
+          actorRole: Role.ADMIN,
+          action: 'USER_UNLOCKED',
+          entityType: 'USER',
+          entityId: outsiderId,
+        },
+      });
+      const allEventIds = [
+        actorEvent.id,
+        entityEvent.id,
+        postPersistActorEvent.id,
+        postPersistEntityEvent.id,
+        outsiderEvent.id,
+      ];
+
+      try {
+        await localAccounts.cleanup();
+        const remaining = await prisma.auditEvent.findMany({
+          where: { id: { in: allEventIds } },
+          select: { id: true },
+        });
+        expect(remaining.map((r) => r.id)).toEqual([outsiderEvent.id]);
+      } finally {
+        await prisma.auditEvent.deleteMany({
+          where: { id: { in: allEventIds } },
+        });
+        await prisma.user.deleteMany({ where: { id: { in: [actorAccountId, entityAccountId] } } });
       }
     });
   });

@@ -36,13 +36,33 @@ describe('CWB-38 booking lifecycle (real MySQL)', () => {
     roomId = room.id;
   });
 
+  async function cleanupRoomBookings(includeActorAndRoom = false) {
+    const bookings = roomId
+      ? await prisma.booking.findMany({ where: { roomId }, select: { id: true } })
+      : [];
+    const entityIds = [
+      ...(includeActorAndRoom ? [userId, roomId] : []),
+      ...bookings.map((b) => b.id),
+    ].filter(Boolean);
+    const auditOr = [
+      ...(includeActorAndRoom && userId ? [{ actorId: userId }] : []),
+      ...(entityIds.length > 0 ? [{ entityId: { in: entityIds } }] : []),
+    ];
+    if (auditOr.length > 0) {
+      await prisma.auditEvent.deleteMany({ where: { OR: auditOr } });
+    }
+    if (roomId) {
+      await prisma.booking.deleteMany({ where: { roomId } });
+    }
+  }
+
   beforeEach(async () => {
-    await prisma.booking.deleteMany({ where: { roomId } });
+    await cleanupRoomBookings(false);
   });
 
   afterAll(async () => {
+    await cleanupRoomBookings(true);
     if (roomId) {
-      await prisma.booking.deleteMany({ where: { roomId } });
       await prisma.room.delete({ where: { id: roomId } });
     }
     if (userId) await prisma.user.delete({ where: { id: userId } });

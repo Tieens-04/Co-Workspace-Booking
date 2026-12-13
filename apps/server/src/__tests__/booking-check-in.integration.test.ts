@@ -37,6 +37,17 @@ describe('CWB-39 attendance with real MySQL', () => {
   });
 
   afterAll(async () => {
+    const bookings = roomId
+      ? await prisma.booking.findMany({ where: { roomId }, select: { id: true } })
+      : [];
+    const entityIds = [userId, roomId, ...bookings.map((b) => b.id)].filter(Boolean);
+    const auditOr = [
+      ...(userId ? [{ actorId: userId }] : []),
+      ...(entityIds.length > 0 ? [{ entityId: { in: entityIds } }] : []),
+    ];
+    if (auditOr.length > 0) {
+      await prisma.auditEvent.deleteMany({ where: { OR: auditOr } });
+    }
     if (roomId) {
       await prisma.booking.deleteMany({ where: { roomId } });
       await prisma.room.delete({ where: { id: roomId } });

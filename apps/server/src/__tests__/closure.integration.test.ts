@@ -139,23 +139,51 @@ describe('Admin Closure API & Availability/Booking Blocking Integration Tests (M
       where: { name: { startsWith: `${testPrefix}_cwb96_` } },
       select: { id: true },
     });
-    const allTestRoomIds = [testRoomAId, testRoomBId, ...cwb96Rooms.map((r) => r.id)];
-    await prisma.closure.deleteMany({
-      where: {
-        OR: [{ roomId: { in: allTestRoomIds } }, { reason: { contains: testPrefix } }],
-      },
-    });
-    await prisma.booking.deleteMany({
-      where: {
-        roomId: { in: allTestRoomIds },
-      },
-    });
-    await prisma.room.deleteMany({
-      where: { id: { in: allTestRoomIds } },
-    });
-    await prisma.user.deleteMany({
-      where: { id: testUserId },
-    });
+    const allTestRoomIds = [testRoomAId, testRoomBId, ...cwb96Rooms.map((r) => r.id)].filter(
+      Boolean,
+    );
+    const actorIds = [adminUserId, testUserId].filter(Boolean);
+    const closureWhere = {
+      OR: [{ roomId: { in: allTestRoomIds } }, { reason: { contains: testPrefix } }],
+    };
+    const [closures, bookings] = await Promise.all([
+      prisma.closure.findMany({ where: closureWhere, select: { id: true } }),
+      allTestRoomIds.length > 0
+        ? prisma.booking.findMany({
+            where: { roomId: { in: allTestRoomIds } },
+            select: { id: true },
+          })
+        : Promise.resolve([]),
+    ]);
+    const entityIds = [
+      ...actorIds,
+      ...allTestRoomIds,
+      ...closures.map((c) => c.id),
+      ...bookings.map((b) => b.id),
+    ];
+    const auditOr = [
+      ...(actorIds.length > 0 ? [{ actorId: { in: actorIds } }] : []),
+      ...(entityIds.length > 0 ? [{ entityId: { in: entityIds } }] : []),
+    ];
+    if (auditOr.length > 0) {
+      await prisma.auditEvent.deleteMany({ where: { OR: auditOr } });
+    }
+    await prisma.closure.deleteMany({ where: closureWhere });
+    if (allTestRoomIds.length > 0) {
+      await prisma.booking.deleteMany({
+        where: {
+          roomId: { in: allTestRoomIds },
+        },
+      });
+      await prisma.room.deleteMany({
+        where: { id: { in: allTestRoomIds } },
+      });
+    }
+    if (testUserId) {
+      await prisma.user.deleteMany({
+        where: { id: testUserId },
+      });
+    }
   });
 
   describe('1. Auth & RBAC Protection', () => {
@@ -673,6 +701,18 @@ describe('Admin Closure API & Availability/Booking Blocking Integration Tests (M
         expect(reschedRes.status).toBe(409);
         expect(reschedRes.body.code).toBe('ROOM_CLOSED');
       } finally {
+        const user2Bookings = await prisma.booking.findMany({
+          where: { userId: user2.id },
+          select: { id: true },
+        });
+        await prisma.auditEvent.deleteMany({
+          where: {
+            OR: [
+              { actorId: user2.id },
+              { entityId: { in: [user2.id, ...user2Bookings.map((b) => b.id)] } },
+            ],
+          },
+        });
         await prisma.booking.deleteMany({ where: { userId: user2.id } });
         await prisma.user.deleteMany({ where: { id: user2.id } });
       }
@@ -1074,6 +1114,18 @@ describe('Admin Closure API & Availability/Booking Blocking Integration Tests (M
           expect(closureRes.body.code).toBe('CLOSURE_HAS_CONFLICTING_BOOKINGS');
         }
       } finally {
+        const concBookings = await prisma.booking.findMany({
+          where: { userId: userConc.id },
+          select: { id: true },
+        });
+        await prisma.auditEvent.deleteMany({
+          where: {
+            OR: [
+              { actorId: userConc.id },
+              { entityId: { in: [userConc.id, ...concBookings.map((b) => b.id)] } },
+            ],
+          },
+        });
         await prisma.booking.deleteMany({ where: { userId: userConc.id } });
         await prisma.user.deleteMany({ where: { id: userConc.id } });
       }
