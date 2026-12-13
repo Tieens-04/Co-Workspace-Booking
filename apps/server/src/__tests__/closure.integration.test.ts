@@ -1112,21 +1112,6 @@ describe('Admin Closure API & Availability/Booking Blocking Integration Tests (M
         raceRoomId = raceRoom.id;
 
         const idemKey = `mvcc_race_${randomUUID().replace(/-/g, '').slice(0, 24)}`;
-        const dummyBooking = await prisma.booking.create({
-          data: {
-            bookingCode: testBookingCode(dummySlot.dateCompact),
-            userId: raceUserId,
-            roomId: testRoomAId,
-            startTime: new Date(dummySlot.startTime),
-            endTime: new Date(dummySlot.endTime),
-            totalAmount: new Prisma.Decimal('200.00'),
-            status: BookingStatus.CANCELLED,
-            paymentStatus: PaymentStatus.UNPAID,
-            idempotencyScope: `user:${raceUserId}`,
-            idempotencyKey: idemKey,
-            idempotencyHash: '0'.repeat(64),
-          },
-        });
 
         const createClosureRes = await request(app)
           .post('/api/v1/admin/closures')
@@ -1140,17 +1125,39 @@ describe('Admin Closure API & Availability/Booking Blocking Integration Tests (M
         expect(createClosureRes.status).toBe(201);
         closureId = createClosureRes.body.data.id as string;
 
-        // Hold an X lock on (idempotency_scope, idempotency_key) so POST /api/v1/bookings pauses
-        // immediately after locking `raceRoom` FOR UPDATE, before inserting its CONFIRMED row.
-        const blockerTx = prisma.$transaction(
-          async (tx) => {
-            await tx.booking.delete({ where: { id: dummyBooking.id } });
-            markBlockerArmed();
-            await blockerGate;
-          },
-          { timeout: 10000 },
-        );
-        void blockerTx.catch(() => {});
+        // Hold an uncommitted unique-key X lock on (idempotency_scope, idempotency_key) so
+        // POST /api/v1/bookings reads an empty MVCC snapshot in findUnique, locks `raceRoom`
+        // FOR UPDATE, and pauses at tx.booking.create until blockerTx rolls back.
+        const ROLLBACK_BLOCKER = 'ROLLBACK_MVCC_BLOCKER';
+        const blockerTx = prisma
+          .$transaction(
+            async (tx) => {
+              await tx.booking.create({
+                data: {
+                  bookingCode: testBookingCode(dummySlot.dateCompact),
+                  userId: null,
+                  guestName: 'MVCC Blocker',
+                  guestPhone: '0900000000',
+                  roomId: testRoomAId,
+                  startTime: new Date(dummySlot.startTime),
+                  endTime: new Date(dummySlot.endTime),
+                  totalAmount: new Prisma.Decimal('200.00'),
+                  status: BookingStatus.CANCELLED,
+                  paymentStatus: PaymentStatus.UNPAID,
+                  idempotencyScope: `user:${raceUserId}`,
+                  idempotencyKey: idemKey,
+                  idempotencyHash: '0'.repeat(64),
+                },
+              });
+              markBlockerArmed();
+              await blockerGate;
+              throw new Error(ROLLBACK_BLOCKER);
+            },
+            { timeout: 10000 },
+          )
+          .catch((err) => {
+            if (!(err instanceof Error) || err.message !== ROLLBACK_BLOCKER) throw err;
+          });
         pending.push(blockerTx);
         await blockerArmed;
 

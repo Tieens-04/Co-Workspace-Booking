@@ -704,5 +704,40 @@ describe('Booking API & Service Unit Tests (/api/v1/bookings)', () => {
       expect(res.body.details).toBeUndefined();
       expect(bookingRepository.createBooking).toHaveBeenCalledTimes(5);
     });
+
+    it('retries P2002 on idempotency key collision so concurrent same-key cross-room races can replay or reject deterministically (A01-03)', async () => {
+      const idempotencyP2002 = new Prisma.PrismaClientKnownRequestError(
+        'Unique constraint failed on bookings_idempotency_scope_key_key',
+        {
+          code: 'P2002',
+          clientVersion: '6.19.3',
+          meta: { target: 'bookings_idempotency_scope_key_key' },
+        },
+      );
+
+      vi.mocked(bookingRepository.createBooking)
+        .mockRejectedValueOnce(idempotencyP2002)
+        .mockResolvedValueOnce({
+          ...mockBookingFixture({ bookingCode: 'CS-20260921-REPLAY' }),
+          idempotentReplay: true,
+        });
+
+      const slot = getFutureSlot();
+      const result = await bookingService.createBooking(
+        customerSub,
+        {
+          roomId: validRoomId,
+          startTime: slot.startTime,
+          endTime: slot.endTime,
+          note: null,
+        },
+        undefined,
+        'idem-race-key-001',
+      );
+
+      expect(result.bookingCode).toBe('CS-20260921-REPLAY');
+      expect(result.idempotentReplay).toBe(true);
+      expect(bookingRepository.createBooking).toHaveBeenCalledTimes(2);
+    });
   });
 });

@@ -337,4 +337,97 @@ describe('Booking creation idempotency (CWB-66, real MySQL)', () => {
     expect(extremeOffsetRes.status).toBe(400);
     expect(extremeOffsetRes.body.code).toBe('BOOKING_HORIZON');
   });
+
+  it('does not deadlock (P2034/500) on concurrent bookings with fresh Idempotency-Keys across different rooms in the supremum gap (A01-03)', async () => {
+    const supremumUsers = await Promise.all(
+      [1, 2].map(async (idx) => {
+        const id = `zzzz-${tag}-cust-${idx}`;
+        const user = await prisma.user.create({
+          data: {
+            id,
+            email: `zzzz_${tag}_${idx}@example.com`,
+            passwordHash: await hashPassword('Password123!'),
+            fullName: `Supremum ${idx}`,
+            emailVerifiedAt: new Date(),
+          },
+        });
+        userIds.push(user.id);
+        return {
+          id: user.id,
+          token: generateToken({ sub: user.id, role: Role.CUSTOMER }),
+        };
+      }),
+    );
+
+    for (let round = 1; round <= 3; round += 1) {
+      const slotA = nextSlot();
+      const slotB = nextSlot();
+      const responses = await Promise.all([
+        post(supremumUsers[0].token, { roomId, ...slotA }, `zzzz-${tag}-c-${round}-a`),
+        post(supremumUsers[1].token, { roomId: otherRoomId, ...slotB }, `zzzz-${tag}-c-${round}-b`),
+      ]);
+      expect(responses.map((r) => r.status)).toEqual([201, 201]);
+    }
+
+    for (let round = 1; round <= 3; round += 1) {
+      const slotA = nextSlot();
+      const slotB = nextSlot();
+      const responses = await Promise.all([
+        postGuest(
+          adminToken,
+          { roomId, ...slotA, guestName: `Khách ${round}A`, guestPhone: '0912345678' },
+          `zzzz-${tag}-g-${round}-a`,
+        ),
+        postGuest(
+          adminToken,
+          {
+            roomId: otherRoomId,
+            ...slotB,
+            guestName: `Khách ${round}B`,
+            guestPhone: '0912345679',
+          },
+          `zzzz-${tag}-g-${round}-b`,
+        ),
+      ]);
+      expect(responses.map((r) => r.status)).toEqual([201, 201]);
+    }
+  });
+
+  it('handles concurrent same-admin same-key guest races across different rooms cleanly without P2034 (A01-03)', async () => {
+    const conflictKey = `zzzz-${tag}-race-diff`;
+    const slotA = nextSlot();
+    const slotB = nextSlot();
+
+    const diffResponses = await Promise.all([
+      postGuest(
+        adminToken,
+        { roomId, ...slotA, guestName: 'Guest Race A', guestPhone: '0912345678' },
+        conflictKey,
+      ),
+      postGuest(
+        adminToken,
+        { roomId: otherRoomId, ...slotB, guestName: 'Guest Race B', guestPhone: '0912345679' },
+        conflictKey,
+      ),
+    ]);
+    const sortedDiffStatuses = diffResponses.map((r) => r.status).sort((a, b) => a - b);
+    expect(sortedDiffStatuses).toEqual([201, 409]);
+    const rejected = diffResponses.find((r) => r.status === 409);
+    expect(rejected?.body.code).toBe('IDEMPOTENCY_KEY_REUSED');
+
+    const replayKey = `zzzz-${tag}-race-same`;
+    const sameSlot = nextSlot();
+    const sameBody = {
+      roomId,
+      ...sameSlot,
+      guestName: 'Guest Race Same',
+      guestPhone: '0912345670',
+    };
+    const sameResponses = await Promise.all([
+      postGuest(adminToken, sameBody, replayKey),
+      postGuest(adminToken, sameBody, replayKey),
+    ]);
+    expect(sameResponses.map((r) => r.status).sort((a, b) => a - b)).toEqual([200, 201]);
+    expect(new Set(sameResponses.map((r) => r.body.data.id)).size).toBe(1);
+  });
 });
