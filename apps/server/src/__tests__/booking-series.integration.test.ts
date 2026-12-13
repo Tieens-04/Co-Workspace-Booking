@@ -1433,5 +1433,106 @@ describe('Booking Series Integration Tests (CWB-107 — Real MySQL)', () => {
       expect(lockRes.body.data.affectedBookings).toHaveLength(6);
       expect(lockRes.body.data.user.upcomingBookingCount).toBe(1);
     });
+
+    it('correlates BOOKING_SERIES_CANCELLATION reason via AuditEvent so customer-after-admin omits reason and admin-after-admin uses series reason (A01-01)', async () => {
+      const custA = await createTestUser(Role.CUSTOMER, 'a01_01_cust');
+      const custB = await createTestUser(Role.CUSTOMER, 'a01_01_admin');
+      const room = await createTestRoom('A0101SeriesRoom', '100000.00');
+      const slotA = vnDateSlot(5, 9, 11);
+      const slotB = vnDateSlot(6, 9, 11);
+
+      // Case A: Admin cancels session 1 with reason, then customer self-cancels remaining series -> reason must be null
+      const createA = await request(app)
+        .post('/api/v1/bookings/series')
+        .set('Authorization', `Bearer ${custA.token}`)
+        .send({
+          roomId: room.id,
+          startTime: slotA.startTime,
+          endTime: slotA.endTime,
+          intervalWeeks: 1,
+          occurrences: 3,
+        });
+      expect(createA.status).toBe(201);
+      const seriesAId = createA.body.data.id as string;
+      const sessionA1Id = createA.body.data.bookings[0].id as string;
+
+      const adminCancelA1 = await request(app)
+        .patch(`/api/v1/admin/bookings/${sessionA1Id}/cancel`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ reason: 'Bảo trì điện tầng 3' });
+      expect(adminCancelA1.status).toBe(200);
+
+      const custCancelSeriesA = await request(app)
+        .patch(`/api/v1/bookings/series/${seriesAId}/cancel`)
+        .set('Authorization', `Bearer ${custA.token}`)
+        .send({});
+      expect(custCancelSeriesA.status).toBe(200);
+
+      // Case B: Admin cancels session 1 with reason 1, then admin cancels remaining series with reason 2 -> reason must be reason 2
+      const createB = await request(app)
+        .post('/api/v1/bookings/series')
+        .set('Authorization', `Bearer ${custB.token}`)
+        .send({
+          roomId: room.id,
+          startTime: slotB.startTime,
+          endTime: slotB.endTime,
+          intervalWeeks: 1,
+          occurrences: 3,
+        });
+      expect(createB.status).toBe(201);
+      const seriesBId = createB.body.data.id as string;
+      const sessionB1Id = createB.body.data.bookings[0].id as string;
+
+      const adminCancelB1 = await request(app)
+        .patch(`/api/v1/admin/bookings/${sessionB1Id}/cancel`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ reason: 'Khách xin hủy lẻ buổi 1' });
+      expect(adminCancelB1.status).toBe(200);
+
+      const adminCancelSeriesB = await request(app)
+        .patch(`/api/v1/admin/bookings/series/${seriesBId}/cancel`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ reason: 'Đóng cửa khẩn cấp' });
+      expect(adminCancelSeriesB.status).toBe(200);
+
+      const mockNotification = {
+        canDeliver: vi.fn().mockReturnValue(true),
+        sendBookingConfirmation: vi.fn().mockResolvedValue(true),
+        sendBookingReminder: vi.fn().mockResolvedValue(true),
+        sendBookingRescheduled: vi.fn().mockResolvedValue(true),
+        sendBookingCancellation: vi.fn().mockResolvedValue(true),
+        sendPaymentReceipt: vi.fn().mockResolvedValue(true),
+        sendBookingRoomUnavailable: vi.fn().mockResolvedValue(true),
+        sendEmailVerification: vi.fn().mockResolvedValue(true),
+        sendBookingSeriesConfirmation: vi.fn().mockResolvedValue(true),
+        sendBookingSeriesCancellation: vi.fn().mockResolvedValue(true),
+        sendBookingSeriesRescheduled: vi.fn().mockResolvedValue(true),
+      };
+      const outboxService = new EmailOutboxService(
+        mockNotification as unknown as NotificationService,
+        prisma,
+      );
+
+      for (let i = 0; i < 10; i += 1) {
+        const pending = await prisma.emailOutbox.count({
+          where: {
+            seriesId: { in: [seriesAId, seriesBId] },
+            kind: 'BOOKING_SERIES_CANCELLATION',
+            status: 'QUEUED',
+          },
+        });
+        if (pending === 0) break;
+        await outboxService.processDue(new Date(Date.now() + 60_000), 100);
+      }
+
+      const calls = mockNotification.sendBookingSeriesCancellation.mock.calls.map((c) => c[0]);
+      const callA = calls.find((payload) => payload.seriesId === seriesAId);
+      const callB = calls.find((payload) => payload.seriesId === seriesBId);
+
+      expect(callA).toBeDefined();
+      expect(callA.reason).toBeNull();
+      expect(callB).toBeDefined();
+      expect(callB.reason).toBe('Đóng cửa khẩn cấp');
+    });
   });
 });

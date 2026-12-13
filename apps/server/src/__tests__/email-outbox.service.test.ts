@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { BookingStatus, EmailOutboxKind, PaymentStatus, Prisma } from '@prisma/client';
+import { BookingStatus, EmailOutboxKind, PaymentStatus, Prisma, Role } from '@prisma/client';
 import { EmailOutboxService } from '../services/email-outbox.service.js';
 import type { NotificationService } from '../services/notification.service.js';
 
@@ -198,6 +198,9 @@ describe('EmailOutboxService (Unit — CWB-105 ICS metadata)', () => {
             endTime: sEnd,
             totalAmount: new Prisma.Decimal('200000.00'),
             status,
+            cancelledBy: status === BookingStatus.CANCELLED ? Role.ADMIN : null,
+            cancelledAt:
+              status === BookingStatus.CANCELLED ? new Date('2026-10-14T08:00:00Z') : null,
             cancellationReason: status === BookingStatus.CANCELLED ? 'Đóng chuỗi' : null,
             room: { id: 'room-1', name: 'Room Alpha' },
           },
@@ -251,6 +254,13 @@ describe('EmailOutboxService (Unit — CWB-105 ICS metadata)', () => {
       makeSeriesRow('BOOKING_SERIES_CANCELLATION', BookingStatus.CANCELLED) as never,
       1,
     );
+    cancelDb.auditEvent.findFirst.mockResolvedValue({
+      actorRole: Role.ADMIN,
+      after: {
+        reason: 'Đóng chuỗi',
+        cancelledBookingCodes: ['CS-20261016-AA11'],
+      },
+    });
     await new EmailOutboxService(
       notification as unknown as NotificationService,
       cancelDb as never,
@@ -262,6 +272,278 @@ describe('EmailOutboxService (Unit — CWB-105 ICS metadata)', () => {
         reason: 'Đóng chuỗi',
         sequence: 2,
         dtStamp: now,
+      }),
+    );
+  });
+
+  it('omits prior admin single-session cancellationReason on customer series cancellation (A01-01)', async () => {
+    const seriesId = '33333333-3333-4333-8333-333333333333';
+    const now = new Date('2026-10-14T10:00:00Z');
+    const row = {
+      id: 'outbox-series-cust-cancel',
+      kind: 'BOOKING_SERIES_CANCELLATION' as EmailOutboxKind,
+      bookingId: null,
+      seriesId,
+      userId: null,
+      eventKey: '',
+      status: 'QUEUED' as const,
+      attempts: 1,
+      lastError: null,
+      nextAttemptAt: now,
+      sentAt: null,
+      createdAt: now,
+      updatedAt: now,
+      user: null,
+      booking: null,
+      series: {
+        id: seriesId,
+        roomId: 'room-1',
+        intervalWeeks: 1,
+        requestedOccurrences: 3,
+        anchorStartTime: new Date('2026-10-16T02:00:00Z'),
+        anchorEndTime: new Date('2026-10-16T04:00:00Z'),
+        room: { id: 'room-1', name: 'Room Alpha' },
+        user: { email: 'customer@example.com', fullName: 'Nguyen Van A', deletedAt: null },
+        bookings: [
+          {
+            id: 'b-1',
+            bookingCode: 'CS-20261016-AA01',
+            seriesIndex: 1,
+            roomId: 'room-1',
+            startTime: new Date('2026-10-16T02:00:00Z'),
+            endTime: new Date('2026-10-16T04:00:00Z'),
+            totalAmount: new Prisma.Decimal('200000.00'),
+            status: BookingStatus.CANCELLED,
+            cancelledBy: Role.ADMIN,
+            cancelledAt: new Date('2026-10-14T08:00:00.000Z'),
+            cancellationReason: 'Bảo trì điện tầng 3',
+            room: { id: 'room-1', name: 'Room Alpha' },
+          },
+          {
+            id: 'b-2',
+            bookingCode: 'CS-20261023-AA02',
+            seriesIndex: 2,
+            roomId: 'room-1',
+            startTime: new Date('2026-10-23T02:00:00Z'),
+            endTime: new Date('2026-10-23T04:00:00Z'),
+            totalAmount: new Prisma.Decimal('200000.00'),
+            status: BookingStatus.CANCELLED,
+            cancelledBy: Role.CUSTOMER,
+            cancelledAt: new Date('2026-10-14T09:00:00.000Z'),
+            cancellationReason: null,
+            room: { id: 'room-1', name: 'Room Alpha' },
+          },
+        ],
+      },
+    };
+    const db = makeDb(row as never, 0);
+    db.auditEvent.findFirst.mockResolvedValue(null);
+
+    await new EmailOutboxService(
+      notification as unknown as NotificationService,
+      db as never,
+    ).processDue(now);
+
+    expect(notification.sendBookingSeriesCancellation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        seriesId,
+        allCancelled: true,
+        reason: null,
+      }),
+    );
+  });
+
+  it('uses latest BOOKING_SERIES_CANCELLED_BY_ADMIN reason instead of stale session-1 reason (A01-01)', async () => {
+    const seriesId = '44444444-4444-4444-8444-444444444444';
+    const now = new Date('2026-10-14T10:00:00Z');
+    const row = {
+      id: 'outbox-series-admin-cancel',
+      kind: 'BOOKING_SERIES_CANCELLATION' as EmailOutboxKind,
+      bookingId: null,
+      seriesId,
+      userId: null,
+      eventKey: '',
+      status: 'QUEUED' as const,
+      attempts: 1,
+      lastError: null,
+      nextAttemptAt: now,
+      sentAt: null,
+      createdAt: now,
+      updatedAt: now,
+      user: null,
+      booking: null,
+      series: {
+        id: seriesId,
+        roomId: 'room-1',
+        intervalWeeks: 1,
+        requestedOccurrences: 3,
+        anchorStartTime: new Date('2026-10-16T02:00:00Z'),
+        anchorEndTime: new Date('2026-10-16T04:00:00Z'),
+        room: { id: 'room-1', name: 'Room Alpha' },
+        user: { email: 'customer@example.com', fullName: 'Nguyen Van A', deletedAt: null },
+        bookings: [
+          {
+            id: 'b-1',
+            bookingCode: 'CS-20261016-BB01',
+            seriesIndex: 1,
+            roomId: 'room-1',
+            startTime: new Date('2026-10-16T02:00:00Z'),
+            endTime: new Date('2026-10-16T04:00:00Z'),
+            totalAmount: new Prisma.Decimal('200000.00'),
+            status: BookingStatus.CANCELLED,
+            cancelledBy: Role.ADMIN,
+            cancelledAt: new Date('2026-10-14T08:00:00.000Z'),
+            cancellationReason: 'Khách xin hủy lẻ buổi 1',
+            room: { id: 'room-1', name: 'Room Alpha' },
+          },
+          {
+            id: 'b-2',
+            bookingCode: 'CS-20261023-BB02',
+            seriesIndex: 2,
+            roomId: 'room-1',
+            startTime: new Date('2026-10-23T02:00:00Z'),
+            endTime: new Date('2026-10-23T04:00:00Z'),
+            totalAmount: new Prisma.Decimal('200000.00'),
+            status: BookingStatus.CANCELLED,
+            cancelledBy: Role.ADMIN,
+            cancelledAt: new Date('2026-10-14T09:00:00.000Z'),
+            cancellationReason: 'Đóng cửa khẩn cấp',
+            room: { id: 'room-1', name: 'Room Alpha' },
+          },
+          {
+            id: 'b-3',
+            bookingCode: 'CS-20261030-BB03',
+            seriesIndex: 3,
+            roomId: 'room-1',
+            startTime: new Date('2026-10-30T02:00:00Z'),
+            endTime: new Date('2026-10-30T04:00:00Z'),
+            totalAmount: new Prisma.Decimal('200000.00'),
+            status: BookingStatus.CANCELLED,
+            cancelledBy: Role.ADMIN,
+            cancelledAt: new Date('2026-10-14T09:00:00.000Z'),
+            cancellationReason: 'Đóng cửa khẩn cấp',
+            room: { id: 'room-1', name: 'Room Alpha' },
+          },
+        ],
+      },
+    };
+    const db = makeDb(row as never, 0);
+    db.auditEvent.findFirst.mockResolvedValue({
+      actorRole: Role.ADMIN,
+      after: {
+        reason: 'Đóng cửa khẩn cấp',
+        cancelledBookingCodes: ['CS-20261023-BB02', 'CS-20261030-BB03'],
+      },
+    });
+
+    await new EmailOutboxService(
+      notification as unknown as NotificationService,
+      db as never,
+    ).processDue(now);
+
+    expect(notification.sendBookingSeriesCancellation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        seriesId,
+        allCancelled: true,
+        reason: 'Đóng cửa khẩn cấp',
+      }),
+    );
+  });
+
+  it('drops admin reason when a customer cancellation shares the same millisecond cancelledAt (A01-01)', async () => {
+    const seriesId = '55555555-5555-4555-8555-555555555555';
+    const sameMs = new Date('2026-10-14T09:00:00.123Z');
+    const now = new Date('2026-10-14T10:00:00Z');
+    const row = {
+      id: 'outbox-series-tie-cancel',
+      kind: 'BOOKING_SERIES_CANCELLATION' as EmailOutboxKind,
+      bookingId: null,
+      seriesId,
+      userId: null,
+      eventKey: '',
+      status: 'QUEUED' as const,
+      attempts: 1,
+      lastError: null,
+      nextAttemptAt: now,
+      sentAt: null,
+      createdAt: now,
+      updatedAt: now,
+      user: null,
+      booking: null,
+      series: {
+        id: seriesId,
+        roomId: 'room-1',
+        intervalWeeks: 1,
+        requestedOccurrences: 3,
+        anchorStartTime: new Date('2026-10-16T02:00:00Z'),
+        anchorEndTime: new Date('2026-10-16T04:00:00Z'),
+        room: { id: 'room-1', name: 'Room Alpha' },
+        user: { email: 'customer@example.com', fullName: 'Nguyen Van A', deletedAt: null },
+        bookings: [
+          {
+            id: 'b-1',
+            bookingCode: 'CS-20261016-CC01',
+            seriesIndex: 1,
+            roomId: 'room-1',
+            startTime: new Date('2026-10-16T02:00:00Z'),
+            endTime: new Date('2026-10-16T04:00:00Z'),
+            totalAmount: new Prisma.Decimal('200000.00'),
+            status: BookingStatus.CANCELLED,
+            cancelledBy: Role.ADMIN,
+            cancelledAt: sameMs,
+            cancellationReason: 'Bảo trì',
+            room: { id: 'room-1', name: 'Room Alpha' },
+          },
+          {
+            id: 'b-2',
+            bookingCode: 'CS-20261023-CC02',
+            seriesIndex: 2,
+            roomId: 'room-1',
+            startTime: new Date('2026-10-23T02:00:00Z'),
+            endTime: new Date('2026-10-23T04:00:00Z'),
+            totalAmount: new Prisma.Decimal('200000.00'),
+            status: BookingStatus.CANCELLED,
+            cancelledBy: Role.ADMIN,
+            cancelledAt: sameMs,
+            cancellationReason: 'Bảo trì',
+            room: { id: 'room-1', name: 'Room Alpha' },
+          },
+          {
+            id: 'b-3',
+            bookingCode: 'CS-20261030-CC03',
+            seriesIndex: 3,
+            roomId: 'room-1',
+            startTime: new Date('2026-10-30T02:00:00Z'),
+            endTime: new Date('2026-10-30T04:00:00Z'),
+            totalAmount: new Prisma.Decimal('200000.00'),
+            status: BookingStatus.CANCELLED,
+            cancelledBy: Role.CUSTOMER,
+            cancelledAt: sameMs,
+            cancellationReason: null,
+            room: { id: 'room-1', name: 'Room Alpha' },
+          },
+        ],
+      },
+    };
+    const db = makeDb(row as never, 0);
+    db.auditEvent.findFirst.mockResolvedValue({
+      actorRole: Role.ADMIN,
+      after: {
+        reason: 'Bảo trì',
+        cancelledBookingCodes: ['CS-20261016-CC01', 'CS-20261023-CC02'],
+      },
+    });
+
+    await new EmailOutboxService(
+      notification as unknown as NotificationService,
+      db as never,
+    ).processDue(now);
+
+    expect(notification.sendBookingSeriesCancellation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        seriesId,
+        allCancelled: true,
+        reason: null,
       }),
     );
   });

@@ -784,20 +784,20 @@ export class BookingRepository
       // 1. Lock room row in MySQL with FOR UPDATE
       const lockedRoom = await lockRoomRow(tx, data.roomId);
 
-      // 1b. Idempotent retry (CWB-66): checked after the room lock so concurrent duplicates of
-      // the same intent serialize, and before time/overlap rules so a retry after a lost response
-      // still returns the booking it already created. The locking read sees the latest commit.
+      // 1b. Idempotent retry (CWB-66): read without FOR UPDATE after user/room locks so MySQL
+      // opens a fresh MVCC ReadView without InnoDB gap-lock deadlocks on index misses.
       if (data.idempotency) {
-        const [previous] = await tx.$queryRaw<
-          Array<{ id: string; idempotency_hash: string | null }>
-        >(
-          Prisma.sql`SELECT id, idempotency_hash FROM bookings
-            WHERE idempotency_scope = ${data.idempotency.scope}
-              AND idempotency_key = ${data.idempotency.key}
-            FOR UPDATE`,
-        );
+        const previous = await tx.booking.findUnique({
+          where: {
+            idempotencyScope_idempotencyKey: {
+              idempotencyScope: data.idempotency.scope,
+              idempotencyKey: data.idempotency.key,
+            },
+          },
+          select: { id: true, idempotencyHash: true },
+        });
         if (previous) {
-          if (previous.idempotency_hash !== data.idempotency.hash) throw idempotencyKeyReused();
+          if (previous.idempotencyHash !== data.idempotency.hash) throw idempotencyKeyReused();
           return options.onReplay(tx, previous.id, new Date());
         }
         // CWB-111: pre-transaction time validation was skipped so replays above could succeed;

@@ -4,6 +4,7 @@ import {
   EmailOutboxStatus,
   Prisma,
   PrismaClient,
+  Role,
   RoomStatus,
 } from '@prisma/client';
 import prisma from '../utils/prisma.util.js';
@@ -91,6 +92,8 @@ const outboxInclude = {
           endTime: true,
           totalAmount: true,
           status: true,
+          cancelledBy: true,
+          cancelledAt: true,
           cancellationReason: true,
           room: { select: { id: true, name: true } },
         },
@@ -273,9 +276,65 @@ export class EmailOutboxService {
     if (row.kind === 'BOOKING_SERIES_CANCELLATION') {
       const allCancelled =
         sessions.length > 0 && sessions.every((s) => s.status === BookingStatus.CANCELLED);
-      const cancelReason =
-        series.bookings.find((b) => b.status === BookingStatus.CANCELLED && b.cancellationReason)
-          ?.cancellationReason ?? null;
+      let cancelReason: string | null = null;
+      if (seriesId && typeof this.db.auditEvent?.findFirst === 'function') {
+        const latestAudit = await this.db.auditEvent.findFirst({
+          where: {
+            entityType: 'BOOKING_SERIES',
+            entityId: seriesId,
+            action: 'BOOKING_SERIES_CANCELLED_BY_ADMIN',
+          },
+          orderBy: { sequence: 'desc' },
+          select: { actorRole: true, after: true },
+        });
+        if (
+          latestAudit?.actorRole === Role.ADMIN &&
+          latestAudit.after &&
+          typeof latestAudit.after === 'object' &&
+          !Array.isArray(latestAudit.after)
+        ) {
+          const after = latestAudit.after as Record<string, unknown>;
+          const trimmedReason = typeof after.reason === 'string' ? after.reason.trim() : '';
+          const auditedCodes = Array.isArray(after.cancelledBookingCodes)
+            ? after.cancelledBookingCodes
+            : [];
+          if (
+            trimmedReason.length > 0 &&
+            auditedCodes.length > 0 &&
+            auditedCodes.every((code): code is string => typeof code === 'string')
+          ) {
+            const byCode = new Map(series.bookings.map((b) => [b.bookingCode, b]));
+            let batchMinCancelledAtMs = Infinity;
+            const matchesAdminBatch = auditedCodes.every((code) => {
+              const b = byCode.get(code);
+              if (
+                !b ||
+                b.status !== BookingStatus.CANCELLED ||
+                b.cancelledBy !== Role.ADMIN ||
+                typeof b.cancellationReason !== 'string' ||
+                b.cancellationReason.trim() !== trimmedReason ||
+                !b.cancelledAt
+              ) {
+                return false;
+              }
+              batchMinCancelledAtMs = Math.min(batchMinCancelledAtMs, b.cancelledAt.getTime());
+              return true;
+            });
+            if (matchesAdminBatch) {
+              const hasLaterOrSimultaneousCustomerCancel = series.bookings.some(
+                (b) =>
+                  b.status === BookingStatus.CANCELLED &&
+                  b.cancelledBy === Role.CUSTOMER &&
+                  b.cancelledAt !== null &&
+                  b.cancelledAt.getTime() >= batchMinCancelledAtMs,
+              );
+              if (!hasLaterOrSimultaneousCustomerCancel) {
+                cancelReason = trimmedReason;
+              }
+            }
+          }
+        }
+      }
       return this.notification.sendBookingSeriesCancellation({
         ...base,
         sequence: rescheduleCount + 1,

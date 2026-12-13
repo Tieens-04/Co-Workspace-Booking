@@ -878,6 +878,112 @@ test('server Dockerfile prunes devDependencies while keeping Prisma CLI in produ
   );
 });
 
+function parseEnvTemplateKeys(content) {
+  const keys = new Set();
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const match = /^([A-Z0-9_]+)\s*=/.exec(line);
+    if (match) keys.add(match[1]);
+  }
+  return Array.from(keys).sort();
+}
+
+function extractComposeServerEnvKeys(composeYaml) {
+  const stripped = composeYaml
+    .split(/\r?\n/)
+    .map((line) => stripYamlComment(line).trimEnd())
+    .join('\n');
+  const serverMatch = /^  server:\s*$/m.exec(stripped);
+  assert.ok(serverMatch, 'docker-compose.yml must define services.server');
+  const afterServer = stripped.slice(serverMatch.index + serverMatch[0].length + 1);
+  const nextService = afterServer.search(/^(?:  [A-Za-z0-9_-]+|\S):/m);
+  const serverBody = nextService === -1 ? afterServer : afterServer.slice(0, nextService);
+  const envMatch = /^    environment:\s*$/m.exec(serverBody);
+  assert.ok(envMatch, 'docker-compose.yml services.server must define environment');
+  const afterEnv = serverBody.slice(envMatch.index + envMatch[0].length + 1);
+  const nextField = afterEnv.search(/^    [A-Za-z0-9_-]+:/m);
+  const envBody = nextField === -1 ? afterEnv : afterEnv.slice(0, nextField);
+
+  const keys = new Set();
+  for (const line of envBody.split('\n')) {
+    const match = /^      ([A-Z0-9_]+)\s*:/.exec(line);
+    if (match) keys.add(match[1]);
+  }
+  return Array.from(keys).sort();
+}
+
+function diffKeys(sourceKeys, targetKeys) {
+  const target = new Set(targetKeys);
+  return sourceKeys.filter((k) => !target.has(k));
+}
+
+test('docker-compose.yml forwards all VNPAY_* vars and .env*.example templates stay aligned (A01-02)', async () => {
+  const repoRoot = path.resolve(__dirname, '..');
+  const [composeYaml, rootProdEnv, serverProdEnv, serverDevEnv] = await Promise.all([
+    readFile(path.join(repoRoot, 'docker-compose.yml'), 'utf8'),
+    readFile(path.join(repoRoot, '.env.production.example'), 'utf8'),
+    readFile(path.join(repoRoot, 'apps/server/.env.production.example'), 'utf8'),
+    readFile(path.join(repoRoot, 'apps/server/.env.example'), 'utf8'),
+  ]);
+
+  const composeEnvKeys = extractComposeServerEnvKeys(composeYaml);
+  const rootProdKeys = parseEnvTemplateKeys(rootProdEnv);
+  const serverProdKeys = parseEnvTemplateKeys(serverProdEnv);
+  const serverDevKeys = parseEnvTemplateKeys(serverDevEnv);
+
+  assert.deepEqual(diffKeys(rootProdKeys, composeEnvKeys), ['CLIENT_PORT', 'DB_ROOT_PASSWORD']);
+  assert.deepEqual(diffKeys(composeEnvKeys, rootProdKeys), ['DB_HOST', 'NODE_ENV', 'TRUST_PROXY']);
+
+  assert.deepEqual(diffKeys(serverProdKeys, composeEnvKeys), ['DATABASE_URL']);
+  assert.deepEqual(diffKeys(composeEnvKeys, serverProdKeys), [
+    'DB_HOST',
+    'DB_NAME',
+    'DB_PASSWORD',
+    'DB_PORT',
+    'DB_USER',
+  ]);
+
+  assert.deepEqual(diffKeys(serverDevKeys, serverProdKeys), ['SHADOW_DATABASE_URL']);
+  assert.deepEqual(diffKeys(serverProdKeys, serverDevKeys), []);
+
+  assert.match(composeYaml, /VNPAY_TMN_CODE:\s*\$\{VNPAY_TMN_CODE:-\}/);
+  assert.match(composeYaml, /VNPAY_HASH_SECRET:\s*\$\{VNPAY_HASH_SECRET:-\}/);
+  assert.match(composeYaml, /VNPAY_PAYMENT_URL:\s*\$\{VNPAY_PAYMENT_URL:-\}/);
+  assert.match(composeYaml, /VNPAY_RETURN_URL:\s*\$\{VNPAY_RETURN_URL:-\}/);
+  assert.match(composeYaml, /VNPAY_ENABLE_MOCK:\s*\$\{VNPAY_ENABLE_MOCK:-false\}/);
+
+  const defaultParsed = parseComposeConfigIfAvailable(repoRoot);
+  if (defaultParsed) {
+    assert.equal(defaultParsed.services.server.environment.VNPAY_ENABLE_MOCK, 'false');
+    for (const key of [
+      'VNPAY_TMN_CODE',
+      'VNPAY_HASH_SECRET',
+      'VNPAY_PAYMENT_URL',
+      'VNPAY_RETURN_URL',
+    ]) {
+      assert.ok(
+        Object.hasOwn(defaultParsed.services.server.environment, key),
+        `services.server.environment must include ${key}`,
+      );
+    }
+  }
+
+  const vnpayOverrides = {
+    VNPAY_TMN_CODE: 'TESTTMN01',
+    VNPAY_HASH_SECRET: 'ci-disposable-vnpay-secret',
+    VNPAY_PAYMENT_URL: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',
+    VNPAY_RETURN_URL: 'https://cospace.example/payment/vnpay-return',
+    VNPAY_ENABLE_MOCK: 'true',
+  };
+  const overrideParsed = parseComposeConfigIfAvailable(repoRoot, vnpayOverrides);
+  if (overrideParsed) {
+    for (const [key, expected] of Object.entries(vnpayOverrides)) {
+      assert.equal(overrideParsed.services.server.environment[key], expected);
+    }
+  }
+});
+
 test('docs/application-reference.md matches live routes, GET /rooms query, AUDIT_ACTIONS, and server directory structure (A01-07)', async () => {
   const repoRoot = path.resolve(__dirname, '..');
   const [doc, auditRepoSource] = await Promise.all([
