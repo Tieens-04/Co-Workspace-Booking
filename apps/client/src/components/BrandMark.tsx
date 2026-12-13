@@ -9,7 +9,7 @@ interface BrandMarkProps {
   compact?: boolean;
 }
 
-/** Wordmark link: tight sans "Co-Space." with a small "Working" eyebrow. */
+/** Pure-black capsule brand mark pill (Figma Brand Mark Pill) with optional "Working" mono tag. */
 export function BrandMark({ to = '/', className, onNavigate, compact = false }: BrandMarkProps) {
   return (
     <Link
@@ -17,13 +17,15 @@ export function BrandMark({ to = '/', className, onNavigate, compact = false }: 
       onClick={onNavigate}
       aria-label="Trang chủ Co-Space"
       className={cn(
-        'inline-flex min-h-11 items-center gap-2 rounded-sm whitespace-nowrap text-foreground no-underline',
+        'inline-flex min-h-11 items-center gap-2.5 rounded-full whitespace-nowrap text-foreground no-underline transition-opacity duration-150 hover:opacity-90',
         className,
       )}
     >
-      <span className="text-[1.375rem] leading-none font-bold tracking-[-0.04em]">Co-Space.</span>
+      <span className="inline-flex items-center rounded-full bg-terminal px-4 py-2 font-mono text-[0.71875rem] leading-none font-medium tracking-[0.04em] text-white uppercase">
+        Co-Space
+      </span>
       {!compact && (
-        <span className="text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+        <span className="hidden font-mono text-[0.65625rem] font-normal tracking-[0.08em] text-muted-foreground uppercase sm:inline">
           Working
         </span>
       )}

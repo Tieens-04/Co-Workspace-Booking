@@ -1,7 +1,7 @@
 /*
- * Co-Space design tokens — "Premium Editorial Workspace".
- * Architectural space for discovery, clear product UI for the work.
- * Source of truth: docs/ui-redesign.md. Light values on :root, dark values on .dark.
+ * Co-Space design tokens — "Matte Stone + Selective Liquid Glass" (Figma ocf42Eb2RHs5Wee4NLPPVy).
+ * Source of truth: DESIGN.md, apps/client/DESIGN.md, and Figma Spec 1:37.
+ * Light values on :root, dark values on .dark.
  */
 @layer theme, base, components, utilities;
 
@@ -13,39 +13,59 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  /* Paper, ink and moss. Ratios on --background: fg 15.4, muted-fg 5.1, input 3.1, primary 8.7. */
-  --background: #f7f5f1;
-  --foreground: #1c1e1a;
-  --card: #ffffff;
-  --card-foreground: #1c1e1a;
+  /* Matte stone canvas (#d9d9d9) -> bento surface (#f2f3f5) -> elevated chip (#ffffff). */
+  --background: #d9d9d9;
+  --foreground: #07060c;
+  --card: #f2f3f5;
+  --card-foreground: #07060c;
+  --surface-elevated: #ffffff;
   --popover: #ffffff;
-  --popover-foreground: #1c1e1a;
-  --muted: #eeebe5;
-  --muted-foreground: #656a61;
-  --border: #dddcd5;
-  --input: #8a8e84;
-  --primary: #334b3a;
-  --primary-foreground: #f7f5f1;
-  --ring: #334b3a;
+  --popover-foreground: #07060c;
+  --muted: #e5e7ea;
+  --muted-foreground: rgba(7, 6, 12, 0.62);
+  --on-background: rgba(7, 6, 12, 0.78);
+  --border: rgba(7, 6, 12, 0.1);
+  --outline-tint: rgba(255, 255, 255, 0.36);
+  --outline-bright: rgba(255, 255, 255, 0.68);
+  --input: #6c6b76;
+  --primary: #4f44e1;
+  --primary-ink: #4338ca;
+  --primary-soft: #d1cef6;
+  --primary-foreground: #ffffff;
+  --ring: #4f44e1;
   --destructive: #b42318;
   --destructive-foreground: #ffffff;
-  --booked-foreground: #656a61;
-  --hatch: rgb(28 30 26 / 0.1);
-  --scrim: rgb(25 28 25 / 0.5);
+  --booked-foreground: rgba(7, 6, 12, 0.56);
+  --hatch: rgba(7, 6, 12, 0.12);
+  --scrim: rgba(7, 6, 12, 0.42);
 
-  /* "Ink" sections stay dark in both themes to create visual rhythm. */
-  --ink: #191c19;
-  --on-ink: #edebe6;
-  --on-ink-muted: #a3a79d;
-  --ink-border: #33382f;
-  --ink-accent: #a8c3ad;
+  /* High-contrast terminal black & selective Liquid Glass refraction tokens. */
+  --terminal: #000000;
+  --glass-bloom: #aef5ed;
+  --glass-bloom-variant: #b8baf8;
+  --glass-bloom-tint: rgba(255, 248, 228, 0.72);
+  --glass-surface: rgba(242, 243, 245, 0.58);
+  --glass-surface-bright: rgba(255, 255, 255, 0.68);
+  --glass-cta-base: rgba(219, 232, 240, 0.72);
+  --glass-cta-ink: #07060c;
+  --glass-cta-shadow: rgba(7, 6, 12, 0.08);
+  --horizon-cream: rgba(247, 231, 193, 0.72);
+  --horizon-cyan: rgba(155, 236, 255, 0.55);
+  --horizon-indigo: rgba(118, 116, 243, 0.38);
 
-  --status-confirmed-fg: #1e40af;
-  --status-confirmed-bg: #eef2ff;
-  --status-confirmed-border: #c7d2fe;
-  --status-success-fg: #166534;
-  --status-success-bg: #edfbf1;
-  --status-success-border: #b7ebc8;
+  /* Obsidian anchor tokens kept for any contrast blocks. */
+  --ink: #000000;
+  --on-ink: #f2f3f5;
+  --on-ink-muted: rgba(242, 243, 245, 0.7);
+  --ink-border: rgba(255, 255, 255, 0.16);
+  --ink-accent: #aef5ed;
+
+  --status-confirmed-fg: #4338ca;
+  --status-confirmed-bg: #e9e7fd;
+  --status-confirmed-border: #c5bff9;
+  --status-success-fg: #0f5c4d;
+  --status-success-bg: #e6faf7;
+  --status-success-border: #9be8dc;
   --status-cancelled-fg: #b42318;
   --status-cancelled-bg: #fef1f0;
   --status-cancelled-border: #fbcfcb;
@@ -55,51 +75,70 @@
   --status-warning-fg: #92400e;
   --status-warning-bg: #fef3c7;
   --status-warning-border: #f3c969;
-  --status-unpaid-fg: #3d403a;
-  --status-unpaid-bg: #eeebe5;
-  --status-unpaid-border: #8a8e84;
-  --status-maintenance-fg: #3f4a5a;
-  --status-maintenance-bg: #eef1f5;
-  --status-maintenance-border: #cbd3de;
+  --status-unpaid-fg: #3c3b47;
+  --status-unpaid-bg: #e9eaee;
+  --status-unpaid-border: #767584;
+  --status-maintenance-fg: #3b4657;
+  --status-maintenance-bg: #eaedf2;
+  --status-maintenance-border: #c5cdd9;
 
-  --elev-soft: 0 1px 2px rgb(28 30 26 / 0.04), 0 10px 28px -16px rgb(28 30 26 / 0.18);
-  --elev-overlay: 0 28px 56px -20px rgb(28 30 26 / 0.3);
+  --elev-soft: 0 6px 18px -8px rgba(7, 6, 12, 0.08), 0 1px 2px rgba(7, 6, 12, 0.04);
+  --elev-overlay: 0 18px 42px -12px rgba(7, 6, 12, 0.22);
 
-  --radius: 0.5rem;
+  --radius: 1rem;
 }
 
 .dark {
-  --background: #141613;
-  --foreground: #edebe6;
-  --card: #1c1f1b;
-  --card-foreground: #edebe6;
-  --popover: #1c1f1b;
-  --popover-foreground: #edebe6;
-  --muted: #232722;
-  --muted-foreground: #a3a79d;
-  --border: #2e332c;
-  --input: #6f746b;
-  --primary: #a8c3ad;
-  --primary-foreground: #141613;
-  --ring: #a8c3ad;
+  --background: #0c0c10;
+  --foreground: #f2f3f5;
+  --card: #16171f;
+  --card-foreground: #f2f3f5;
+  --surface-elevated: #20222d;
+  --popover: #20222d;
+  --popover-foreground: #f2f3f5;
+  --muted: #20222d;
+  --muted-foreground: rgba(242, 243, 245, 0.66);
+  --on-background: rgba(242, 243, 245, 0.82);
+  --border: rgba(255, 255, 255, 0.12);
+  --outline-tint: rgba(255, 255, 255, 0.08);
+  --outline-bright: rgba(255, 255, 255, 0.16);
+  --input: #7d7f91;
+  --primary: #8b82f6;
+  --primary-ink: #d8d4ff;
+  --primary-soft: #27225c;
+  --primary-foreground: #0c0c10;
+  --ring: #8b82f6;
   --destructive: #f97066;
-  --destructive-foreground: #141613;
-  --booked-foreground: #8f948a;
-  --hatch: rgb(237 235 230 / 0.09);
-  --scrim: rgb(0 0 0 / 0.64);
+  --destructive-foreground: #0c0c10;
+  --booked-foreground: rgba(242, 243, 245, 0.56);
+  --hatch: rgba(242, 243, 245, 0.11);
+  --scrim: rgba(0, 0, 0, 0.66);
 
-  --ink: #0e100d;
-  --on-ink: #edebe6;
-  --on-ink-muted: #a3a79d;
-  --ink-border: #2a2e28;
-  --ink-accent: #a8c3ad;
+  --terminal: #000000;
+  --glass-bloom: #6ee7dd;
+  --glass-bloom-variant: #8b82f6;
+  --glass-bloom-tint: rgba(174, 245, 237, 0.24);
+  --glass-surface: rgba(28, 30, 42, 0.62);
+  --glass-surface-bright: rgba(34, 37, 52, 0.74);
+  --glass-cta-base: rgba(34, 37, 52, 0.86);
+  --glass-cta-ink: #f2f3f5;
+  --glass-cta-shadow: rgba(0, 0, 0, 0.35);
+  --horizon-cream: rgba(174, 245, 237, 0.18);
+  --horizon-cyan: rgba(110, 231, 221, 0.2);
+  --horizon-indigo: rgba(139, 130, 246, 0.28);
 
-  --status-confirmed-fg: #a4bcfd;
-  --status-confirmed-bg: #16213f;
-  --status-confirmed-border: #2b3a6b;
-  --status-success-fg: #7be0a8;
-  --status-success-bg: #0e2a1c;
-  --status-success-border: #1f4a33;
+  --ink: #000000;
+  --on-ink: #f2f3f5;
+  --on-ink-muted: rgba(242, 243, 245, 0.7);
+  --ink-border: rgba(255, 255, 255, 0.16);
+  --ink-accent: #6ee7dd;
+
+  --status-confirmed-fg: #b4afff;
+  --status-confirmed-bg: #1c1a42;
+  --status-confirmed-border: #39337d;
+  --status-success-fg: #7cf0dc;
+  --status-success-bg: #0d2b26;
+  --status-success-border: #1d574c;
   --status-cancelled-fg: #fda29b;
   --status-cancelled-bg: #3b1412;
   --status-cancelled-border: #5e2420;
@@ -109,15 +148,15 @@
   --status-warning-fg: #f7c968;
   --status-warning-bg: #33250c;
   --status-warning-border: #634818;
-  --status-unpaid-fg: #d6d4ce;
-  --status-unpaid-bg: #232722;
-  --status-unpaid-border: #6f746b;
+  --status-unpaid-fg: #d8d7e0;
+  --status-unpaid-bg: #23242e;
+  --status-unpaid-border: #757789;
   --status-maintenance-fg: #bac3d1;
   --status-maintenance-bg: #1d232d;
   --status-maintenance-border: #36404f;
 
-  --elev-soft: 0 0 0 1px rgb(255 255 255 / 0.03), 0 10px 28px -16px rgb(0 0 0 / 0.6);
-  --elev-overlay: 0 0 0 1px rgb(255 255 255 / 0.06), 0 28px 56px -20px rgb(0 0 0 / 0.7);
+  --elev-soft: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 10px 28px -16px rgba(0, 0, 0, 0.55);
+  --elev-overlay: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 28px 56px -20px rgba(0, 0, 0, 0.72);
 }
 
 /* Utilities reference var(--token) directly, so they follow .dark without rebuilding. */
@@ -129,23 +168,35 @@
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+  --color-surface-elevated: var(--surface-elevated);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-on-background: var(--on-background);
   --color-secondary: var(--muted);
   --color-secondary-foreground: var(--foreground);
   --color-accent: var(--muted);
   --color-accent-foreground: var(--foreground);
   --color-border: var(--border);
+  --color-outline-tint: var(--outline-tint);
+  --color-outline-bright: var(--outline-bright);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-primary: var(--primary);
+  --color-primary-ink: var(--primary-ink);
+  --color-primary-soft: var(--primary-soft);
   --color-primary-foreground: var(--primary-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-booked-foreground: var(--booked-foreground);
   --color-scrim: var(--scrim);
+
+  --color-terminal: var(--terminal);
+  --color-glass-bloom: var(--glass-bloom);
+  --color-glass-bloom-variant: var(--glass-bloom-variant);
+  --color-glass-surface: var(--glass-surface);
+  --color-glass-surface-bright: var(--glass-surface-bright);
 
   --color-ink: var(--ink);
   --color-on-ink: var(--on-ink);
@@ -175,55 +226,150 @@
   --color-status-maintenance-bg: var(--status-maintenance-bg);
   --color-status-maintenance-border: var(--status-maintenance-border);
 
-  /* 4 / 6 / 8 / 12px; dialogs use rounded-2xl (16px). */
-  --radius-sm: max(0px, calc(var(--radius) - 4px));
-  --radius-md: max(0px, calc(var(--radius) - 2px));
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-sm: 0.75rem;
+  --radius-md: 1rem;
+  --radius-lg: 1.5rem;
+  --radius-xl: 2.25rem;
 
   --shadow-soft: var(--elev-soft);
   --shadow-overlay: var(--elev-overlay);
 }
 
 @theme {
-  /* One family. Manrope ships a full Vietnamese subset. */
   --font-sans:
-    'Manrope', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
-    sans-serif;
+    'Google Sans Flex', 'Manrope', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
   --font-display: var(--font-sans);
+  --font-mono:
+    'Google Sans Code', ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Monaco, Consolas,
+    monospace;
 
-  /* Hero 40–112px; editorial display 40–80px; content headings 28–48px. */
-  --text-hero: clamp(2.5rem, 0.9rem + 6.4vw, 7rem);
-  --text-hero--line-height: 1.04;
-  --text-hero--letter-spacing: -0.045em;
-  --text-display-xl: clamp(2.5rem, 1.3rem + 4.4vw, 5rem);
-  --text-display-xl--line-height: 1.06;
-  --text-display-xl--letter-spacing: -0.04em;
-  --text-display-lg: clamp(1.75rem, 1.2rem + 2.2vw, 3rem);
-  --text-display-lg--line-height: 1.1;
-  --text-display-lg--letter-spacing: -0.03em;
-  --text-h1: clamp(1.75rem, 1.4rem + 1.4vw, 2.5rem);
-  --text-h1--line-height: 1.15;
-  --text-h1--letter-spacing: -0.025em;
+  /* Safe Vietnamese diacritic line-heights (>= 1.12) across display and heading tokens. */
+  --text-hero: clamp(2.5rem, 1.4rem + 4.2vw, 5.5rem);
+  --text-hero--line-height: 1.22;
+  --text-hero--letter-spacing: -0.02em;
+  --text-display-xl: clamp(2.25rem, 1.3rem + 3vw, 3.75rem);
+  --text-display-xl--line-height: 1.14;
+  --text-display-xl--letter-spacing: -0.02em;
+  --text-display-lg: clamp(1.75rem, 1.2rem + 1.8vw, 2.75rem);
+  --text-display-lg--line-height: 1.16;
+  --text-display-lg--letter-spacing: -0.02em;
+  --text-h1: clamp(1.75rem, 1.3rem + 1.1vw, 2.25rem);
+  --text-h1--line-height: 1.2;
+  --text-h1--letter-spacing: -0.015em;
   --text-h2: 1.75rem;
-  --text-h2--line-height: 1.2;
-  --text-h2--letter-spacing: -0.02em;
+  --text-h2--line-height: 1.24;
+  --text-h2--letter-spacing: -0.01em;
   --text-h3: 1.25rem;
-  --text-h3--line-height: 1.3;
+  --text-h3--line-height: 1.32;
   --text-h3--letter-spacing: -0.01em;
 
   --ease-editorial: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-tactile: cubic-bezier(0.2, 0, 0, 1);
 
-  --animate-rise: rise 450ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-rise: cospace-terminal-row-in 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
 
-  @keyframes rise {
+  /* 1. Motion/Entrances/Header Dock In (0.42s, -10px) */
+  @keyframes cospace-header-dock-in {
     from {
       opacity: 0;
-      transform: translateY(8px);
+      transform: translate3d(0, -10px, 0);
     }
     to {
       opacity: 1;
       transform: none;
+    }
+  }
+
+  /* 2. Motion/Entrances/Hero Fade Up (0.48s, +12px) */
+  @keyframes cospace-hero-fade-up {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 12px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* 3. Motion/Entrances/Card Scroll Reveal (0.44s, +14px, compositor-only, zero scale) */
+  @keyframes cospace-card-reveal {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 14px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* 4. Motion/Entrances/Terminal Row In (0.36s, +6px) */
+  @keyframes cospace-terminal-row-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 6px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* 5. Motion/Entrances/Chip Pop In (0.28s, scale 0.95 -> 1.0, small chips only) */
+  @keyframes cospace-chip-pop-in {
+    from {
+      opacity: 0;
+      transform: scale(0.95);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* One-shot settle for large blurred horizon surfaces (zero infinite blur recompositing). */
+  @keyframes cospace-horizon-settle {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  /* Isolated 8px live status dot pulse; paused when [data-in-view="false"]. */
+  @keyframes cospace-live-pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.3;
+    }
+  }
+
+  /* Isolated 6x12px terminal block cursor HOLD blink (1.05s steps(2, start)). */
+  @keyframes cospace-terminal-cursor {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0;
+    }
+  }
+
+  /* Revenue chart bar entrance (0.42s, scaleY 0.15 -> 1.0 anchored at bottom). */
+  @keyframes cospace-bar-grow {
+    from {
+      opacity: 0;
+      transform: scaleY(0.15);
+    }
+    to {
+      opacity: 1;
+      transform: scaleY(1);
     }
   }
 }
@@ -233,21 +379,21 @@
   background-image: repeating-linear-gradient(135deg, var(--hatch) 0 1px, transparent 1px 6px);
 }
 
-/* Small uppercase label above headings and inside data lists. */
+/* Small uppercase monospace label above headings and inside data cards. */
 @utility eyebrow {
-  font-family: var(--font-sans);
-  font-size: 0.75rem;
-  line-height: 1.4;
-  font-weight: 600;
-  letter-spacing: 0.12em;
+  font-family: var(--font-mono);
+  font-size: 0.71875rem;
+  line-height: 1.3;
+  font-weight: 400;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--muted-foreground);
+  color: var(--on-background);
 }
 
-/* Shared page container: up to 1360px with 20 / 32 / 48px gutters. */
+/* Shared public container: 1152px Figma frame width with responsive safe-area gutters. */
 @utility container-page {
   width: 100%;
-  max-width: 1360px;
+  max-width: 1248px;
   margin-inline: auto;
   padding-inline: max(1.25rem, env(safe-area-inset-left, 0px));
   @media (width >= 40rem) {
@@ -258,7 +404,21 @@
   }
 }
 
-/* Dark editorial band used for rhythm on public pages (stays dark in both themes). */
+/* Widened 1360px container for operations admin views. */
+@utility container-admin {
+  width: 100%;
+  max-width: 1360px;
+  margin-inline: auto;
+  padding-inline: max(1rem, env(safe-area-inset-left, 0px));
+  @media (width >= 40rem) {
+    padding-inline: 1.5rem;
+  }
+  @media (width >= 64rem) {
+    padding-inline: 2rem;
+  }
+}
+
+/* High-contrast terminal contrast utility kept for compact anchors. */
 @utility section-ink {
   background-color: var(--ink);
   color: var(--on-ink);
@@ -268,14 +428,176 @@
   --ring: var(--ink-accent);
 }
 
-/* SplitText line masks: overflow is clipped, so give Vietnamese stacked diacritics (Ể, Ỗ, ợ)
-   and descenders room inside the mask without changing the line's layout height. */
+/* Matte tonal bento panel (Figma card-bento). */
+@utility bento-card {
+  background-color: var(--card);
+  color: var(--card-foreground);
+  border: 1px solid var(--outline-tint);
+  border-radius: 1.5rem;
+}
+
+/* High-contrast pure black receipt/telemetry block (Figma card-terminal). */
+@utility terminal-card {
+  background-color: var(--terminal);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 1rem;
+  font-family: var(--font-mono);
+}
+
+/* Translucent Liquid Glass floating panel (sticky booking dock, dialogs, spotlight cards). */
+@utility glass-panel {
+  position: relative;
+  background-color: var(--glass-surface);
+  color: var(--foreground);
+  border: 1px solid var(--outline-bright);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 var(--outline-bright),
+    inset 0 -2px 8px var(--glass-bloom-tint),
+    0 10px 28px rgba(7, 6, 12, 0.06);
+}
+
+/* Detached Liquid Glass navigation pill with ::before opacity dock transition (zero layout thrash). */
+@utility glass-nav {
+  position: relative;
+  background-color: var(--glass-surface-bright);
+  color: var(--foreground);
+  border: 1px solid var(--outline-bright);
+  backdrop-filter: blur(14px) saturate(180%);
+  -webkit-backdrop-filter: blur(14px) saturate(180%);
+  box-shadow: inset 0 1px 0 var(--outline-bright);
+}
+
+.glass-nav::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: 0 8px 24px rgba(7, 6, 12, 0.1);
+  transition: opacity 240ms var(--ease-editorial);
+}
+
+.glass-nav[data-docked='true']::before {
+  opacity: 1;
+}
+
+/* Single primary iridescent Liquid Glass CTA per screen (Figma Button=Glass Primary). */
+@utility glass-cta {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--glass-cta-base);
+  background-image: radial-gradient(
+    90% 140% at 50% 0%,
+    color-mix(in srgb, var(--glass-bloom) 78%, transparent) 0%,
+    color-mix(in srgb, var(--glass-bloom-variant) 42%, transparent) 55%,
+    transparent 100%
+  );
+  color: var(--glass-cta-ink);
+  border: 1px solid var(--outline-bright);
+  backdrop-filter: blur(14px) saturate(180%);
+  -webkit-backdrop-filter: blur(14px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 var(--outline-bright),
+    inset 0 -2.5px 6px var(--glass-bloom-tint),
+    0 6px 12px var(--glass-cta-shadow);
+  transition:
+    transform 160ms var(--ease-tactile),
+    border-color 160ms var(--ease-tactile),
+    box-shadow 160ms var(--ease-tactile);
+}
+
+.glass-cta::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background-image: radial-gradient(
+    80% 120% at 50% 100%,
+    color-mix(in srgb, var(--glass-bloom) 55%, transparent) 0%,
+    transparent 80%
+  );
+  transition: opacity 160ms var(--ease-tactile);
+}
+
+@media (hover: hover) {
+  .glass-cta:hover:not(:disabled) {
+    transform: translate3d(0, -1.5px, 0);
+    box-shadow:
+      inset 0 1px 0 var(--outline-bright),
+      inset 0 -3px 8px var(--glass-bloom-tint),
+      0 10px 18px var(--glass-cta-shadow);
+  }
+  .glass-cta:hover:not(:disabled)::after {
+    opacity: 1;
+  }
+}
+
+.glass-cta:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+/* Bottom-anchored iridescent horizon wash (one-shot settle, zero infinite loop). */
+.footer-horizon-glow {
+  background-image:
+    radial-gradient(62% 110% at 50% 100%, var(--horizon-cream) 0%, transparent 72%),
+    radial-gradient(48% 95% at 32% 100%, var(--horizon-cyan) 0%, transparent 76%),
+    radial-gradient(52% 95% at 72% 100%, var(--horizon-indigo) 0%, transparent 78%);
+}
+
+/* Content-visibility containment for long room/booking/admin lists. */
+.list-virtual-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
+}
+
+/* Viewport-gated ambient indicators pause automatically off-screen. */
+.cospace-pulse-dot {
+  animation: cospace-live-pulse 2.2s ease-in-out infinite;
+}
+.cospace-pulse-dot[data-in-view='false'] {
+  animation-play-state: paused;
+}
+
+.cospace-terminal-cursor {
+  animation: cospace-terminal-cursor 1.05s steps(2, start) infinite;
+}
+.cospace-terminal-cursor[data-in-view='false'] {
+  animation-play-state: paused;
+}
+
+.cospace-bar-grow {
+  transform-origin: bottom center;
+  animation: cospace-bar-grow 420ms var(--ease-editorial) both;
+}
+
+.cospace-chip-pop {
+  animation: cospace-chip-pop-in 280ms var(--ease-editorial) both;
+}
+
+/* Progressive CSS View Timeline for non-critical scroll reveals when supported. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .scroll-view-reveal {
+      animation: cospace-card-reveal 440ms var(--ease-editorial) both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 24%;
+    }
+  }
+}
+
+/* SplitText line masks: give Vietnamese stacked diacritics room without clipping. */
 .split-line-mask {
   padding-block: 0.16em 0.12em;
   margin-block: -0.16em -0.12em;
 }
 
-/* Lenis smooth scrolling (public discovery pages only, see useSmoothScroll). */
+/* Lenis smooth scrolling (public discovery pages only). */
 html.lenis,
 html.lenis body {
   height: auto;
@@ -287,16 +609,27 @@ html.lenis body {
   overflow: clip;
 }
 
-/* Footer wordmark: CSS-only letter rise so GSAP never ships with the shared layout. The hidden
-   start state applies only after JS marks the element ready, so it is visible without JS. */
+/* Footer wordmark: CSS-only letter rise. */
 @media (prefers-reduced-motion: no-preference) {
   [data-wordmark='ready'] [data-char] {
     transform: translateY(105%);
-    transition: transform 900ms cubic-bezier(0.16, 1, 0.3, 1);
-    transition-delay: calc(var(--i, 0) * 45ms);
+    transition: transform 600ms var(--ease-editorial);
+    transition-delay: calc(var(--i, 0) * 38ms);
   }
   [data-wordmark='ready'][data-inview='true'] [data-char] {
     transform: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass-nav,
+  .glass-panel,
+  .glass-cta {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background-color: var(--surface-elevated);
+    background-image: none;
+    border-color: var(--border);
   }
 }
 
@@ -316,8 +649,8 @@ html.lenis body {
     background-color: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
-    font-size: 1rem;
-    line-height: 1.6;
+    font-size: 0.9375rem;
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -327,7 +660,7 @@ html.lenis body {
   h2,
   h3 {
     font-family: var(--font-display);
-    font-weight: 600;
+    font-weight: 400;
     letter-spacing: -0.02em;
     text-wrap: balance;
   }

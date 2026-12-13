@@ -382,7 +382,7 @@ export const AdminDashboardPage: React.FC = () => {
       {/* Filter and Period Selection Bar */}
       <section
         aria-label="Bộ lọc dashboard"
-        className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-card p-4"
+        className="bento-card grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 p-4 sm:p-5"
       >
         <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
           <div className="grid min-w-0 gap-1.5">
@@ -619,7 +619,7 @@ export const AdminDashboardPage: React.FC = () => {
               aria-busy="true"
               aria-live="polite"
               aria-label="Đang tải lịch phòng"
-              className="grid min-h-[260px] content-start gap-4 rounded-xl border bg-card p-6"
+              className="bento-card grid min-h-[260px] content-start gap-4 p-6"
             >
               <p className="sr-only" data-testid="dashboard-schedule-loading-state">
                 Đang tải lịch phòng...

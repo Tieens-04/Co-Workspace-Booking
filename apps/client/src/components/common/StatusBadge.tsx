@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 import { getStatusMeta, type StatusKind, type StatusTone } from '../../utils/status';
 
 const toneBadgeVariants = cva(
-  'inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[0.78rem] leading-none font-semibold whitespace-nowrap',
+  'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-[0.65625rem] leading-none font-medium tracking-[0.03em] uppercase whitespace-nowrap',
   {
     variants: {
       tone: {
@@ -51,7 +51,7 @@ export function StatusBadge({ kind, status, label, ...props }: StatusBadgeProps)
   const meta = getStatusMeta(kind, status);
   const icon =
     kind === 'payment' && status === 'PAID' ? (
-      <Check aria-hidden="true" className="size-3.5" strokeWidth={2.5} />
+      <Check aria-hidden="true" className="size-3" strokeWidth={2.5} />
     ) : undefined;
 
   return (

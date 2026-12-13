@@ -35,7 +35,7 @@ export function RoomGallery({
 
   return (
     <section aria-label="Bộ sưu tập hình ảnh phòng" className="grid gap-3">
-      <div className="relative aspect-[4/3] overflow-hidden rounded-xl border bg-muted sm:aspect-[16/10]">
+      <div className="relative aspect-[4/3] overflow-hidden rounded-[24px] border border-border bg-card sm:aspect-[16/10]">
         {activeImage ? (
           <Dialog open={lightboxOpen} onOpenChange={setLightboxOpen}>
             <DialogTrigger asChild>
@@ -62,7 +62,7 @@ export function RoomGallery({
                 />
                 <span
                   aria-hidden="true"
-                  className="absolute right-3 bottom-3 inline-flex h-9 items-center gap-2 rounded-full bg-ink/80 px-3.5 text-[0.8125rem] font-semibold text-on-ink tabular-nums backdrop-blur-sm transition-colors duration-200 group-hover/main:bg-ink"
+                  className="terminal-card absolute right-3 bottom-3 inline-flex h-9 items-center gap-2 rounded-full px-3.5 font-mono text-xs text-white tabular-nums transition-opacity duration-200 group-hover/main:opacity-90"
                 >
                   <Expand className="size-3.5" />
                   {activeIndex + 1} / {total}
@@ -103,7 +103,7 @@ export function RoomGallery({
                 aria-label={`Xem ảnh ${index + 1}`}
                 aria-pressed={selected}
                 className={cn(
-                  'aspect-[4/3] cursor-pointer overflow-hidden rounded-lg border-2 p-0 transition-[opacity,border-color] duration-150 ease-editorial outline-none hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+                  'aspect-[4/3] cursor-pointer overflow-hidden rounded-[12px] border-2 p-0 transition-[opacity,border-color] duration-150 ease-editorial outline-none hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
                   selected ? 'border-foreground opacity-100' : 'border-transparent opacity-60',
                 )}
               >

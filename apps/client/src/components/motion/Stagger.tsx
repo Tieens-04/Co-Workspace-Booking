@@ -13,7 +13,7 @@ interface StaggerProps extends React.HTMLAttributes<HTMLDivElement> {
  * Reveals `StaggerItem` children in order on mount. Change `key` on the group to
  * replay it (e.g. when a new page of results arrives).
  */
-export function Stagger({ stagger = 0.06, delay = 0, children, ...props }: StaggerProps) {
+export function Stagger({ stagger = 0.04, delay = 0, children, ...props }: StaggerProps) {
   return (
     <m.div
       variants={staggerChildren(stagger, delay)}

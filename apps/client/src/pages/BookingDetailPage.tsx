@@ -33,6 +33,7 @@ import { StatusBadge } from '../components/common/StatusBadge';
 import { PaymentInstructions } from '../components/booking/PaymentInstructions';
 import { AddToCalendarMenu } from '../components/booking/AddToCalendarMenu';
 import { BookingSeriesCard } from '../components/booking/BookingSeriesCard';
+import { TerminalCursor } from '@/components/motion/ScrollReveal';
 
 const UUID_REGEX = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
@@ -566,25 +567,30 @@ export const BookingDetailPage: React.FC = () => {
           !effectiveErrorMessage &&
           effectiveBooking && (
             <article className="grid gap-8 animate-rise" data-testid="booking-detail-card">
-              <header className="grid gap-8 border-b border-foreground pb-8">
-                <div className="flex flex-wrap items-end justify-between gap-4">
+              <header className="grid gap-5">
+                <div className="terminal-card flex flex-wrap items-end justify-between gap-4 p-6 sm:p-7">
                   <div className="grid min-w-0 gap-2">
-                    <p className="eyebrow">Mã đặt phòng</p>
-                    <h1 className="text-[clamp(1.75rem,1.3rem+1.8vw,2.5rem)] leading-[1.1] font-bold tracking-[-0.02em] break-all tabular-nums">
-                      <span className="sr-only">Chi tiết đặt phòng </span>
-                      <strong className="font-bold" data-testid="detail-booking-code">
-                        {effectiveBooking.bookingCode}
-                      </strong>
-                    </h1>
+                    <p className="font-mono text-[0.71875rem] tracking-[0.04em] text-glass-bloom uppercase">
+                      MÃ ĐẶT PHÒNG · CHI TIẾT
+                    </p>
+                    <div className="flex items-center gap-2.5">
+                      <h1 className="font-mono text-[clamp(1.5rem,1.1rem+1.6vw,2.25rem)] leading-[1.15] font-normal tracking-[0.04em] break-all text-white tabular-nums">
+                        <span className="sr-only">Chi tiết đặt phòng </span>
+                        <strong className="font-normal" data-testid="detail-booking-code">
+                          {effectiveBooking.bookingCode}
+                        </strong>
+                      </h1>
+                      <TerminalCursor className="bg-glass-bloom" />
+                    </div>
                   </div>
-                  <CopyCodeButton code={effectiveBooking.bookingCode} />
+                  <CopyCodeButton code={effectiveBooking.bookingCode} tone="terminal" />
                 </div>
 
-                <div className="grid gap-6 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                <div className="bento-card grid gap-6 p-6 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
                   <div className="grid min-w-0 gap-2">
                     <p className="eyebrow">Phòng làm việc</p>
                     <h2
-                      className="text-h2 font-bold wrap-anywhere"
+                      className="text-h2 font-normal wrap-anywhere"
                       data-testid="booking-room-value"
                     >
                       {effectiveBooking.room.name}
@@ -601,7 +607,7 @@ export const BookingDetailPage: React.FC = () => {
                   <div className="grid gap-2 sm:justify-items-end">
                     <p className="eyebrow">Tổng tiền</p>
                     <strong
-                      className="text-h2 leading-none font-bold tabular-nums"
+                      className="font-mono text-h2 leading-none font-normal tabular-nums"
                       data-testid="booking-total-value"
                     >
                       {formatCurrency(effectiveBooking.totalAmount)}
@@ -668,7 +674,7 @@ export const BookingDetailPage: React.FC = () => {
               )}
 
               <section aria-labelledby="payment-heading" className="grid gap-4">
-                <h2 id="payment-heading" className="text-h3 font-bold">
+                <h2 id="payment-heading" className="text-h3 font-normal">
                   Thanh toán và ghi chú
                 </h2>
                 <DetailList>
@@ -715,11 +721,11 @@ export const BookingDetailPage: React.FC = () => {
 
               {effectiveBooking.status === 'CONFIRMED' && (
                 <section
-                  className="grid gap-4 rounded-xl border bg-card p-5 sm:p-6"
+                  className="bento-card grid gap-4 p-5 sm:p-6"
                   aria-labelledby="cancellation-heading"
                   data-testid="cancellation-section"
                 >
-                  <h2 id="cancellation-heading" className="text-h3 font-bold">
+                  <h2 id="cancellation-heading" className="text-h3 font-normal">
                     Quản lý đặt phòng
                   </h2>
                   <Notice tone="info">

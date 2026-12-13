@@ -145,9 +145,9 @@ export const AdminAmenitiesPage: React.FC = () => {
         description="Thêm, sửa tiện ích dùng để gán cho phòng. Chỉ xóa được tiện ích chưa gán cho phòng nào."
       />
 
-      <Card className="p-5 sm:p-6">
+      <Card className="bento-card p-5 sm:p-6">
         <form noValidate onSubmit={handleSubmit} className="grid gap-4" data-testid="amenity-form">
-          <h2 className="text-lg font-semibold">
+          <h2 className="text-lg font-normal">
             {editingId ? 'Sửa tiện ích' : 'Thêm tiện ích mới'}
           </h2>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -181,7 +181,7 @@ export const AdminAmenitiesPage: React.FC = () => {
             </Alert>
           )}
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={isSaving}>
+            <Button type="submit" variant="glass" disabled={isSaving}>
               {isSaving ? (
                 <Loader2 aria-hidden="true" className="animate-spin" />
               ) : (
@@ -199,7 +199,7 @@ export const AdminAmenitiesPage: React.FC = () => {
       </Card>
 
       <section aria-labelledby="amenity-list-title" className="grid gap-4">
-        <h2 id="amenity-list-title" className="text-lg font-semibold">
+        <h2 id="amenity-list-title" className="text-lg font-normal">
           Tiện ích hiện có
         </h2>
         {isLoading && (
@@ -219,11 +219,11 @@ export const AdminAmenitiesPage: React.FC = () => {
           />
         )}
         {!isLoading && !loadError && amenities.length > 0 && (
-          <ul className="divide-y rounded-lg border bg-card" data-testid="amenity-list">
+          <ul className="bento-card divide-y divide-border" data-testid="amenity-list">
             {amenities.map((amenity) => (
               <li
                 key={amenity.id}
-                className="flex flex-wrap items-center gap-3 px-4 py-3"
+                className="list-virtual-row flex flex-wrap items-center gap-3 px-4 py-3.5"
                 data-testid={`amenity-row-${amenity.id}`}
               >
                 <AmenityIcon icon={amenity.icon} aria-hidden="true" className="size-5 shrink-0" />
@@ -235,7 +235,7 @@ export const AdminAmenitiesPage: React.FC = () => {
                     </p>
                   )}
                 </div>
-                <span className="text-sm text-muted-foreground tabular-nums">
+                <span className="font-mono text-sm text-muted-foreground tabular-nums">
                   {amenity.roomCount} phòng
                 </span>
                 <div className="flex gap-1">
