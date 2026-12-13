@@ -95,7 +95,7 @@ export const RoomCard = memo(function RoomCard({
             to={`/rooms/${room.id}`}
             state={{ from }}
             aria-label={`Xem chi tiết ${room.name}`}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-surface-elevated px-3.5 text-xs font-medium text-foreground no-underline transition-colors duration-150 after:absolute after:inset-0 after:rounded-[24px] after:content-[''] group-hover:border-outline-bright"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-surface-elevated px-3.5 text-xs font-medium text-foreground no-underline transition-colors duration-150 after:absolute after:inset-0 after:rounded-[24px] after:content-[''] group-hover:border-outline-bright"
           >
             Xem chi tiết
             <ArrowRight
