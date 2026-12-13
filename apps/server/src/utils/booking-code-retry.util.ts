@@ -3,7 +3,7 @@ import { validateBookingTime } from './booking-time.util.js';
 import { generateBookingCode } from './booking-code.util.js';
 import type { GeneratedSeriesOccurrence } from './booking-series.util.js';
 import { AppError } from './error.util.js';
-import { BookingIdempotency, idempotencyKeyReused } from './idempotency.util.js';
+import { BookingIdempotency } from './idempotency.util.js';
 
 export const MAX_CODE_RETRIES = 5;
 
@@ -73,9 +73,9 @@ export async function runBookingCodeRetries<T>(
       return await persistAttempt(candidateCode, startDate, endDate, durationMinutes);
     } catch (err) {
       const p2002 = classifyP2002(err);
-      // Same key raced with a different intent (same intents serialize on the room lock).
+      // Concurrent same-key retry raced on the unique idempotency index; loop to replay or reject hash mismatch.
       if (idempotency && p2002.isIdempotency) {
-        throw idempotencyKeyReused();
+        continue;
       }
       // Only retry if the collision is on the unique bookingCode column
       if (p2002.isBookingCode) {
