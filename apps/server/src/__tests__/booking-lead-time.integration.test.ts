@@ -77,8 +77,17 @@ describe.each([
   afterEach(async () => {
     vi.restoreAllMocks();
     vi.useRealTimers();
-    await prisma.booking.deleteMany({ where: { roomId: { in: [roomId, collisionRoomId] } } });
-    await prisma.room.deleteMany({ where: { id: { in: [roomId, collisionRoomId] } } });
+    const roomIds = [roomId, collisionRoomId];
+    const bookings = await prisma.booking.findMany({
+      where: { roomId: { in: roomIds } },
+      select: { id: true },
+    });
+    const entityIds = [userId, ...roomIds, ...bookings.map((b) => b.id)];
+    await prisma.auditEvent.deleteMany({
+      where: { OR: [{ actorId: userId }, { entityId: { in: entityIds } }] },
+    });
+    await prisma.booking.deleteMany({ where: { roomId: { in: roomIds } } });
+    await prisma.room.deleteMany({ where: { id: { in: roomIds } } });
     await prisma.user.deleteMany({ where: { id: userId } });
   });
 

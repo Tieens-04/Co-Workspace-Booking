@@ -41,7 +41,18 @@ export class TestAccounts {
   }
 
   async cleanup(): Promise<void> {
-    if (this.created.length === 0) return;
-    await prisma.user.deleteMany({ where: { id: { in: this.created } } });
+    const trackedIds = [...new Set([...this.created, ...this.pending.keys()])];
+    if (trackedIds.length > 0) {
+      await prisma.auditEvent.deleteMany({
+        where: {
+          OR: [{ actorId: { in: trackedIds } }, { entityId: { in: trackedIds } }],
+        },
+      });
+      this.pending.clear();
+    }
+    if (this.created.length > 0) {
+      await prisma.user.deleteMany({ where: { id: { in: this.created } } });
+      this.created.length = 0;
+    }
   }
 }
